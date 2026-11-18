@@ -1,14 +1,22 @@
 {
   "schemaVersion": 1,
   "upstreamRepository": "HMI-Sync",
-  "upstreamCommit": "6aa81c8417dc29358878aff1bd64206297df532a",
+  "upstreamCommit": "27a2939204c74fd62608328ff24341a40fe1ab73",
   "files": [
+    {
+      "role": "test",
+      "upstreamPath": "HMISync.Tests/Engineering/DxfCompatibilityOffsetTests.cs",
+      "upstreamSha256": "00c31db74d9f2dff89a4f9133255094b82b3de28cee52b69a0cbaf2be5a77ced",
+      "vendoredPath": "tests/DXFER.Core.Tests/ProductionPreparationVendor/DxfCompatibilityOffsetTests.cs",
+      "vendoredSha256": "00c31db74d9f2dff89a4f9133255094b82b3de28cee52b69a0cbaf2be5a77ced",
+      "adaptation": "verbatim"
+    },
     {
       "role": "algorithm",
       "upstreamPath": "HmiSync.Web/Infrastructure/DxfCompatibility.cs",
-      "upstreamSha256": "4bd813796db144d3f9046f3a944f116d3f55f3213c5915b664c70251fb7eae53",
+      "upstreamSha256": "ee6dbbba65df83362e3e6bf9b7894c7672e52f640617e9e1f9b917a4c5596533",
       "vendoredPath": "vendor/HmiDxfPreparation/Infrastructure/DxfCompatibility.cs",
-      "vendoredSha256": "4bd813796db144d3f9046f3a944f116d3f55f3213c5915b664c70251fb7eae53",
+      "vendoredSha256": "ee6dbbba65df83362e3e6bf9b7894c7672e52f640617e9e1f9b917a4c5596533",
       "adaptation": "verbatim"
     },
     {

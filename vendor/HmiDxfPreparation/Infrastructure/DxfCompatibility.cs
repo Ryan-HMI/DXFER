@@ -21,6 +21,12 @@ internal static class DxfCompatibility
     {
         if (bytes.Length > MaximumBytes || bytes.Contains((byte)0))
             throw new InvalidDataException("Binary or oversized DXF requires manual preparation.");
+        // StringReader accepts bare CR, but byte offsets advance only across LF.
+        for (var index = 0; index < bytes.Length; index++)
+        {
+            if (bytes[index] == '\r' && (index + 1 == bytes.Length || bytes[index + 1] != '\n'))
+                throw new InvalidDataException("Unsupported DXF line endings require manual preparation.");
+        }
         var text = Encoding.Latin1.GetString(bytes);
         var pairs = new List<Pair>();
         var offset = text.StartsWith("\u00ef\u00bb\u00bf", StringComparison.Ordinal) ? 3 : 0;
@@ -39,8 +45,6 @@ internal static class DxfCompatibility
             if (pairs.Count > 500_000) throw new InvalidDataException("DXF scan exceeds the record limit.");
         }
         void NextLine() { var newline = text.IndexOf('\n', offset); offset = newline < 0 ? text.Length : newline + 1; }
-        if (text.Contains('\r') && !text.Contains("\r\n", StringComparison.Ordinal))
-            throw new InvalidDataException("Unsupported DXF line endings require manual preparation.");
         return pairs;
     }
 

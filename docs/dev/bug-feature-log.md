@@ -11,9 +11,9 @@ Use this log for bugs and feature requests that arrive while another task is act
   Owner local/browser/regression checks pass; coordinated deployment and independent
   installed replay pending. No Sync source or metadata repairs performed. Spline
   certified cut-length calculation remains unsupported; see
-  `layer-plot-style-import-20261118.md`. Pinned upstream parser's standalone
-  bare-CR offset hazard needs a separate Sync fix/vendor refresh; Production's
-  shared metadata boundary now rejects it before any omission.
+  `layer-plot-style-import-20261118.md`. The upstream parser's standalone
+  bare-CR offset hazard is fixed in Sync source `27a29392` and vendored exactly;
+  no separate Sync application deployment is part of this change.
 
 - [x] PROD-CLEANUP-20261104: Shared raw-record cleanup, Sync source preservation
   and refusal gates implemented and owner-app-verified. Installed normal

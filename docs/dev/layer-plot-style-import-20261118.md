@@ -25,14 +25,18 @@ Independent review identified an offset hazard in the pinned parser: it uses
 StringReader (which accepts bare CR) but counts byte offsets at LF. The metadata
 boundary now refuses every bare-CR separator before offset-based inspection or
 removal, including mixtures with CRLF. Valid LF, CRLF and mixed LF/CRLF remain
-supported. The pinned vendor source is unchanged; fixing its standalone parser
-requires a separately reviewed upstream Sync change and refreshed vendor pin.
+supported. The canonical parser is also fixed in upstream Sync commit
+`27a2939204c74fd62608328ff24341a40fe1ab73` and imported verbatim through the
+refreshed vendor pin. Its standalone tests reproduce seven pre-fix failures and
+pass all 21 cases after the correction. This does not deploy the separate Sync
+application; DXFER includes the corrected shared algorithm directly.
 
 ## Verification
 
 - Synthetic regression fails on the installed baseline and passes with the fix.
-- Production DXF subset before offset controls: 281 tests passed; final full C#
-  suite including seven offset controls: 1,127 passed.
+- Production DXF subset before offset controls: 281 tests passed; full C# suite
+  before the vendor refresh: 1,127 passed. Final pinned-build results are recorded
+  in the deployment evidence.
 - JavaScript and publish-verifier tests: 260 passed.
 - Exact received file: local Open, download/reopen and normalize API pass.
   All seven splines retain degree, control coordinates, knots and weights.

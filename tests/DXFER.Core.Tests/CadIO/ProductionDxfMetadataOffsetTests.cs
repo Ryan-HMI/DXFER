@@ -27,10 +27,9 @@ public sealed class ProductionDxfMetadataOffsetTests(ITestOutputHelper output)
     {
         var source = Encoding.UTF8.GetBytes(MixedEndings());
         var original = source.ToArray();
-        var pairs = DxfCompatibility.ReadPairs(source, default);
-        var plotStyle = pairs.Single(pair => pair.Code == 390);
-        var otherReference = pairs.Single(pair => pair.Code == 340);
-        output.WriteLine($"Parser evidence: bytes={source.Length}, plot-style offset={plotStyle.Start}, unrelated-reference offset={otherReference.Start}.");
+        Action read = () => DxfCompatibility.ReadPairs(source, default);
+        read.Should().Throw<InvalidDataException>().WithMessage("*line endings*");
+        var pairs = DxfCompatibility.ReadPairs(Encoding.UTF8.GetBytes(Dxf(OtherReference)), default);
 
         Action prepare = () =>
         {

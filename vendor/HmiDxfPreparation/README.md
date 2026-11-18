@@ -1,6 +1,6 @@
 # Pinned HMI DXF Preparation
 
-Source: HMI-Sync commit `6aa81c8417dc29358878aff1bd64206297df532a`.
+Source: HMI-Sync commit `27a2939204c74fd62608328ff24341a40fe1ab73`.
 DXFER compiles this pinned implementation into `DXFER.CadIO` using repository-relative
 Compile links. Building and testing do not require a Sync checkout or application.
 
@@ -21,6 +21,9 @@ and SHA256, and any mechanical extraction. Algorithm hashes must match upstream
 hashes exactly. The local `.gitattributes` files retain LF bytes across checkouts.
 
 ## Regression Coverage
+
+The 2026-11-18 pin adds the canonical bare-CR offset guard and its 21 focused
+regressions. All other imported files remain byte-identical to the previous pin.
 
 `tests/DXFER.Core.Tests/ProductionPreparationVendor/` contains the existing Sync
 layer, tear-slot, legacy-format, cut-layer, and pure small-circle tests. Original
