@@ -35,8 +35,9 @@ const checkDxf = text => {
     assert.equal((entities.match(/^ARC$/gm) ?? []).length, 2);
     assert.equal((entities.match(/^LINE$/gm) ?? []).length, 6);
     assert.equal((entities.match(/^CIRCLE$/gm) ?? []).length, 1);
-    assert.ok(entities.includes('40\n0.025\n'), 'cutoff circle retained');
-    assert.equal((entities.match(/40\n0\.02\n/g) ?? []).length, 2, 'slot cap radius');
+    const radii = [...entities.matchAll(/(?:^|\n)40\n([^\n]+)\n/g)].map(match => Number(match[1]));
+    assert.ok(radii.includes(0.025), 'cutoff circle retained');
+    assert.equal(radii.filter(radius => radius === 0.02).length, 2, 'slot cap radius');
     assert.ok(!entities.includes('SHEETMETAL_FORM') && !entities.includes('BEND'));
 };
 await mkdir(output, { recursive: true });

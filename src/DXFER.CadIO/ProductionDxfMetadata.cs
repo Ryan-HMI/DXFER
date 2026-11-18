@@ -35,11 +35,19 @@ internal static class ProductionDxfMetadata
         private readonly HashSet<Record> inspected = [];
         private readonly HashSet<Record> removed = [];
         private readonly HashSet<int> removalReferences = [];
+        private readonly HashSet<int> omittedLayerPlotStyles = [];
         private readonly List<(int Start, int End)> spans = [];
         private bool legacyXrecords;
 
         public byte[] Prepare()
         {
+            // The pinned parser counts LF byte offsets but StringReader also accepts
+            // bare CR. Refuse that mismatch before any offset-based omission.
+            for (var index = 0; index < source.Length; index++)
+            {
+                if (source[index] == '\r' && (index + 1 == source.Length || source[index + 1] != '\n'))
+                    throw new ProductionDxfPreparationException("Production cleanup requires review: unsupported DXF line endings. Original file unchanged.");
+            }
             ReadRecords();
             var fileHeaders = records.Where(r => r.Type == "SECTION" && r.Section == "HEADER").ToArray();
             var headerFields = fileHeaders.SelectMany(r => r.Fields).ToArray();
@@ -71,6 +79,7 @@ internal static class ProductionDxfMetadata
             foreach (var pair in record.Fields.Where(p => IsReference(p.Code)))
             {
                 if (pair.Value == "0") continue;
+                if (omittedLayerPlotStyles.Contains(pair.Start)) continue;
                 Require(handles.TryGetValue(pair.Value, out var target));
                 if (removed.Contains(target!) || target!.Section is "ENTITIES" or "BLOCKS")
                     Require(removalReferences.Contains(pair.Start));
@@ -222,6 +231,7 @@ internal static class ProductionDxfMetadata
             var header = ReadHeader(record);
             Require(header.Reactors.Length == 0 && !header.Body.Any(p => p.Code == 102));
             InspectXdata(record);
+            InspectLayerPlotStyle(record, header);
             if (header.Extension is null) return;
             var role = record.Type switch
             {
@@ -231,6 +241,39 @@ internal static class ProductionDxfMetadata
             };
             Require(role != "unsupported" && record.Handle is not null);
             InspectDictionary(Resolve(header.Extension, "DICTIONARY"), record.Handle!, role);
+        }
+
+        private void InspectLayerPlotStyle(Record record, Header header)
+        {
+            if (record.Type != "LAYER") return;
+            var plotStyles = record.Fields.Where(p => p.Code == 390).ToArray();
+            if (plotStyles.Length == 0) return;
+            Require(plotStyles.Length == 1);
+            var plotStyle = plotStyles[0];
+            Require(plotStyle.Value.Length is > 0 and <= 16 && plotStyle.Value.All(Uri.IsHexDigit));
+            if (plotStyle.Value == "0") return;
+            if (handles.TryGetValue(plotStyle.Value, out var target))
+            {
+                Require(target.Section == "OBJECTS" && target.Type == "ACDBPLACEHOLDER");
+                return;
+            }
+
+            // Some geometry-only exporters omit the referenced plot-style object.
+            // This LAYER field controls printing, not geometry or design constraints.
+            // Omit only that dangling field; all other reference checks stay mandatory.
+            var subclasses = record.Fields.Where(p => p.Code == 100).Select(p => p.Value).ToArray();
+            Require(subclasses.SequenceEqual(new[] { "AcDbSymbolTableRecord", "AcDbLayerTableRecord" })
+                && record.Fields.Count(p => p.Code == 2) == 1
+                && record.Fields.Single(p => p.Code == 2).Value.Length > 0
+                && header.Owner is not null && handles.TryGetValue(header.Owner, out var owner)
+                && owner.Section == "TABLES" && owner.Type == "TABLE"
+                && owner.Fields.Count(p => p.Code == 2) == 1
+                && owner.Fields.Single(p => p.Code == 2).Value.Equals("LAYER", StringComparison.OrdinalIgnoreCase));
+            var fieldIndex = Array.IndexOf(record.Fields, plotStyle);
+            Require(fieldIndex > Array.FindLastIndex(record.Fields, p => p.Code == 100)
+                && !record.Fields.Take(fieldIndex).Any(p => p.Code >= 1000));
+            omittedLayerPlotStyles.Add(plotStyle.Start);
+            spans.Add((plotStyle.Start, fieldIndex + 1 < record.Fields.Length ? record.Fields[fieldIndex + 1].Start : record.End));
         }
 
         private void Own(Record record, string owner)

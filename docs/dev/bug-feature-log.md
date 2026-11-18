@@ -4,6 +4,17 @@ Use this log for bugs and feature requests that arrive while another task is act
 
 ## Open
 
+- [ ] PROD-FLIGHT-PLOTSTYLE-20261118: Exact Ryan flight DXF refuses before rendering
+  because layer group 390 references an absent plot style. Scoped candidate omits
+  only the validated dangling display reference in its working copy, preserving
+  all seven splines; malformed references and mixed bare-CR offsets refuse.
+  Owner local/browser/regression checks pass; coordinated deployment and independent
+  installed replay pending. No Sync source or metadata repairs performed. Spline
+  certified cut-length calculation remains unsupported; see
+  `layer-plot-style-import-20261118.md`. Pinned upstream parser's standalone
+  bare-CR offset hazard needs a separate Sync fix/vendor refresh; Production's
+  shared metadata boundary now rejects it before any omission.
+
 - [x] PROD-CLEANUP-20261104: Shared raw-record cleanup, Sync source preservation
   and refusal gates implemented and owner-app-verified. Installed normal
   Production `9865808` and Test `898307e`; independent Flux acceptance pending.
