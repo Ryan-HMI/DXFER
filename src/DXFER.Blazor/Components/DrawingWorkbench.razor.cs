@@ -27,7 +27,6 @@ public partial class DrawingWorkbench : IDisposable, IAsyncDisposable
     private const string HotkeyModulePath = "./_content/DXFER.Blazor/workbenchHotkeys.js?v=20260506-all-hotkey-keys";
     private const string DownloadModulePath = "./_content/DXFER.Blazor/downloadFile.js?v=20260504-save";
     private const string SyncWindowModulePath = "./_content/DXFER.Blazor/syncWindow.js?v=20260601-close-after-save";
-    private const long MaxDxfFileSize = 25 * 1024 * 1024;
     private const string SegmentKeySeparator = "|segment|";
     private const string PointKeySeparator = "|point|";
     private const int DefaultPatternInstanceCount = 3;
@@ -566,15 +565,20 @@ public partial class DrawingWorkbench : IDisposable, IAsyncDisposable
                 return;
             }
 
-            await using var stream = file.OpenReadStream(MaxDxfFileSize);
-            using var reader = new StreamReader(stream);
-            var text = await reader.ReadToEndAsync();
+            DxfInputReader.ValidateLength(file.Size);
+            await using var stream = file.OpenReadStream(DxfInputReader.MaxFileBytes);
+            var text = await DxfInputReader.ReadAsync(stream);
             LoadDxfText(file.Name, text, trustedSource: false, autoNormalize: false);
         }
         catch (ProductionDxfPreparationException ex)
         {
             _status = ex.Message;
             _importFeedback = ex.Message;
+        }
+        catch (DxfInputTooLargeException ex)
+        {
+            _importFeedback = ex.Message;
+            _status = _importFeedback;
         }
         catch (IOException)
         {
@@ -649,6 +653,7 @@ public partial class DrawingWorkbench : IDisposable, IAsyncDisposable
         exception switch
         {
             ProductionDxfPreparationException cleanup => ("production-cleanup", cleanup.Message),
+            DxfInputTooLargeException => ("file-size", DxfInputReader.TooLargeMessage),
             OperationCanceledException => ("timeout", "Sync load timed out."),
             HttpRequestException { InnerException: FileNotFoundException or FileLoadException } =>
                 ("service-load", "Sync download failed: service dependency unavailable."),
@@ -678,15 +683,20 @@ public partial class DrawingWorkbench : IDisposable, IAsyncDisposable
         if (!string.IsNullOrWhiteSpace(_syncLaunchOptions.InputPath))
         {
             var fileName = Path.GetFileName(_syncLaunchOptions.InputPath);
-            var text = await File.ReadAllTextAsync(_syncLaunchOptions.InputPath);
+            await using var stream = File.OpenRead(_syncLaunchOptions.InputPath);
+            var text = await DxfInputReader.ReadAsync(stream);
             return (string.IsNullOrWhiteSpace(fileName) ? "sync-artifact.dxf" : fileName, text);
         }
 
         if (!string.IsNullOrWhiteSpace(_syncLaunchOptions.DownloadUrl))
         {
-            using var response = await SyncDownloadClient.GetAsync(_syncLaunchOptions.DownloadUrl);
+            using var timeout = new CancellationTokenSource(SyncDownloadClient.Timeout);
+            using var response = await SyncDownloadClient.GetAsync(_syncLaunchOptions.DownloadUrl,
+                HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             response.EnsureSuccessStatusCode();
-            var text = await response.Content.ReadAsStringAsync();
+            if (response.Content.Headers.ContentLength is { } length) DxfInputReader.ValidateLength(length);
+            await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
+            var text = await DxfInputReader.ReadAsync(stream, timeout.Token);
             var fileName = GetFileNameFromContentDisposition(response.Content.Headers.ContentDisposition)
                 ?? GetFileNameFromUrl(_syncLaunchOptions.DownloadUrl);
             return (fileName, text);

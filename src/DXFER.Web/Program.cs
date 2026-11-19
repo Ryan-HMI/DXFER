@@ -8,6 +8,7 @@ using DXFER.Core.Documents;
 using DXFER.Core.Operations;
 using DXFER.Core.Sync;
 using DXFER.Web.Components;
+using Microsoft.AspNetCore.Http.Features;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseStaticWebAssets();
@@ -77,22 +78,44 @@ app.MapPost("/api/dxfer/normalize", async (HttpRequest request) =>
         return Results.BadRequest(new { error = "Expected multipart form data with a DXF file field named 'dxf' or 'file'." });
     }
 
-    var form = await request.ReadFormAsync();
+    if (request.ContentLength > DxfInputReader.MaxRequestBytes)
+        return Results.Json(new { error = DxfInputReader.TooLargeMessage }, statusCode: StatusCodes.Status413PayloadTooLarge);
+    var requestSize = request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
+    if (requestSize is { IsReadOnly: false }) requestSize.MaxRequestBodySize = DxfInputReader.MaxRequestBytes;
+    IFormCollection form;
+    try
+    {
+        form = await request.ReadFormAsync(request.HttpContext.RequestAborted);
+    }
+    catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+    {
+        return Results.Json(new { error = DxfInputReader.TooLargeMessage }, statusCode: StatusCodes.Status413PayloadTooLarge);
+    }
+    catch (Exception ex) when (ex is InvalidDataException or IOException)
+    {
+        return Results.BadRequest(new { error = "DXF upload could not be read. Original file unchanged." });
+    }
     var file = form.Files.GetFile("dxf") ?? form.Files.GetFile("file");
     if (file is null)
     {
         return Results.BadRequest(new { error = "Missing DXF file field named 'dxf' or 'file'." });
     }
 
-    const long maxDxfFileSize = 25 * 1024 * 1024;
-    if (file.Length > maxDxfFileSize)
+    if (file.Length > DxfInputReader.MaxFileBytes)
     {
-        return Results.BadRequest(new { error = "DXF file exceeds the 25 MB limit." });
+        return Results.Json(new { error = DxfInputReader.TooLargeMessage }, statusCode: StatusCodes.Status413PayloadTooLarge);
     }
 
     await using var stream = file.OpenReadStream();
-    using var reader = new StreamReader(stream);
-    var sourceText = await reader.ReadToEndAsync();
+    string sourceText;
+    try
+    {
+        sourceText = await DxfInputReader.ReadAsync(stream, request.HttpContext.RequestAborted);
+    }
+    catch (DxfInputTooLargeException)
+    {
+        return Results.Json(new { error = DxfInputReader.TooLargeMessage }, statusCode: StatusCodes.Status413PayloadTooLarge);
+    }
     ProductionPreparedDxf prepared;
     try
     {

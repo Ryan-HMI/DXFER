@@ -232,6 +232,7 @@ internal static class ProductionDxfMetadata
             Require(header.Reactors.Length == 0 && !header.Body.Any(p => p.Code == 102));
             InspectXdata(record);
             InspectLayerPlotStyle(record, header);
+            InspectViewportSun(record, header);
             if (header.Extension is null) return;
             var role = record.Type switch
             {
@@ -241,6 +242,33 @@ internal static class ProductionDxfMetadata
             };
             Require(role != "unsupported" && record.Handle is not null);
             InspectDictionary(Resolve(header.Extension, "DICTIONARY"), record.Handle!, role);
+        }
+
+        private void InspectViewportSun(Record record, Header header)
+        {
+            if (record.Type != "VPORT") return;
+            var links = header.Body.Where(p => p.Code == 361).ToArray();
+            if (links.Length == 0) return;
+            Require(links.Length == 1 && record.Handle is not null
+                && header.Body.Count(p => p.Code == 100 && p.Value == "AcDbViewportTableRecord") == 1);
+            if (links[0].Value == "0") return;
+            var sun = Resolve(links[0].Value, "SUN");
+            Own(sun, record.Handle!);
+            var sunHeader = ReadHeader(sun);
+            Require(sunHeader.Extension is null && sunHeader.Body.Length > 1
+                && sunHeader.Body[0] is { Code: 100, Value: "AcDbSun" });
+            // Viewport lighting is display state, not model geometry. No opaque
+            // payload or further object/geometry references are accepted here.
+            var fields = sunHeader.Body[1..];
+            Require(fields.Select(p => p.Code).Distinct().Count() == fields.Length
+                && fields.All(p => p.Code switch
+                {
+                    40 => Number(p.Value, out var number) && number >= 0,
+                    290 or 291 or 292 => p.Value is "0" or "1",
+                    63 or 70 or 71 or 90 or 91 or 92 or 280 or 421 =>
+                        long.TryParse(p.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out _),
+                    _ => false
+                }));
         }
 
         private void InspectLayerPlotStyle(Record record, Header header)
@@ -330,7 +358,7 @@ internal static class ProductionDxfMetadata
                 {
                     "root" => key switch
                     {
-                        "ACAD_GROUP" => "empty",
+                        "ACAD_GROUP" or "ACAD_DETAILVIEWSTYLE" or "ACAD_SECTIONVIEWSTYLE" or "APPDATA" => "empty",
                         "ACAD_LAYOUT" => "collection:LAYOUT",
                         "ACAD_MATERIAL" => "collection:MATERIAL",
                         "ACAD_MLEADERSTYLE" => "collection:MLEADERSTYLE",
@@ -342,13 +370,16 @@ internal static class ProductionDxfMetadata
                         "ACAD_VISUALSTYLE" => "collection:VISUALSTYLE",
                         "ACDBVARIABLEDICTIONARY" => "variables",
                         "ACDBHEADERROUNDTRIPXREC" when legacyXrecords => "legacy-header",
+                        "ACDB_RECOMPOSE_DATA" => "table-recompose",
                         "DWGPROPS" => "XRECORD",
                         "ONSHAPE_DATA" => "onshape",
                         _ => "unsupported"
                     },
                     "roundtrip" when key == "ACAD_XREC_ROUNDTRIP" => "XRECORD",
+                    "table-style" when key == "ACAD_ROUNDTRIP_2008_TABLESTYLE_CELLSTYLEMAP" => "CELLSTYLEMAP",
                     "sort" when key == "ACAD_SORTENTS" => "SORTENTSTABLE",
                     "variables" when key is "CANNOSCALE" or "CMLEADERSTYLE" or "CTABLESTYLE" or "DIMASSOC" or "HIDETEXT" or "MSLTSCALE" => "DICTIONARYVAR",
+                    "variables" when key == "XCLIPFRAME" => "clip-frame",
                     "onshape" when key is "DIM_UNITS" or "DWGGEN_VERSION" or "FIRST_ANGLE" => "XRECORD",
                     "legacy-header" => "legacy-header-value",
                     _ when role.StartsWith("collection:", StringComparison.Ordinal) => role[11..],
@@ -357,6 +388,9 @@ internal static class ProductionDxfMetadata
                 Require(childRole != "unsupported");
                 if (child.Type is "DICTIONARY" or "ACDBDICTIONARYWDFLT")
                 {
+                    // A dictionary with a default object is not genuinely empty,
+                    // even when its named-entry list has no children.
+                    if (childRole == "empty") Require(child.Type == "DICTIONARY");
                     Require(childRole is "empty" or "variables" or "onshape" or "legacy-header" || childRole.StartsWith("collection:", StringComparison.Ordinal));
                     InspectDictionary(child, dictionary.Handle!, childRole);
                 }
@@ -365,6 +399,29 @@ internal static class ProductionDxfMetadata
                     Require(child.Type == "XRECORD");
                     Own(child, dictionary.Handle!);
                     InspectLegacyHeaderValue(child, key);
+                }
+                else if (childRole == "table-recompose")
+                {
+                    Require(child.Type == "XRECORD");
+                    Own(child, dictionary.Handle!);
+                    Require(ReadHeader(child).Extension is null);
+                    var payload = XrecordPayload(child);
+                    Require(payload.Length > 0 && payload[0].Code == 90
+                        && int.TryParse(payload[0].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var count)
+                        && count == payload.Length - 1);
+                    Require(payload[1..].All(p => p.Code == 330
+                        && handles.TryGetValue(p.Value, out var target)
+                        && target.Section == "OBJECTS" && target.Type == "TABLESTYLE"));
+                }
+                else if (childRole == "clip-frame")
+                {
+                    Require(child.Type == "DICTIONARYVAR");
+                    Own(child, dictionary.Handle!);
+                    var header = ReadHeader(child);
+                    Require(header.Extension is null && header.Body.Length == 3
+                        && header.Body[0] is { Code: 100, Value: "DictionaryVariables" }
+                        && header.Body[1] is { Code: 280, Value: "0" }
+                        && header.Body[2] is { Code: 1, Value: "0" or "1" or "2" });
                 }
                 else if (child.Type == "ACAD_PROXY_OBJECT")
                 {
@@ -477,6 +534,18 @@ internal static class ProductionDxfMetadata
         {
             var header = ReadHeader(record);
             if (record.Type == "SORTENTSTABLE") InspectSortOrder(record);
+            else if (record.Type == "CELLSTYLEMAP")
+            {
+                Require(header.Extension is null && header.Body.Length > 1
+                    && header.Body[0] is { Code: 100, Value: "AcDbCellStyleMap" });
+                foreach (var pair in header.Body[1..])
+                {
+                    if (pair.Code == 340)
+                        Require(handles.TryGetValue(pair.Value, out var target)
+                            && target.Section == "TABLES" && target.Type is "STYLE" or "LTYPE");
+                    else Require(pair.Code < 1000 && IsMetadataScalar(pair));
+                }
+            }
             else if (record.Type == "XRECORD")
             {
                 Require(header.Extension is null);
@@ -489,8 +558,9 @@ internal static class ProductionDxfMetadata
                 InspectXdata(record);
                 if (header.Extension is not null)
                 {
-                    Require(record.Type is "MATERIAL" or "MLEADERSTYLE" or "VISUALSTYLE");
-                    InspectDictionary(Resolve(header.Extension, "DICTIONARY"), record.Handle!, "roundtrip");
+                    Require(record.Type is "MATERIAL" or "MLEADERSTYLE" or "VISUALSTYLE" or "TABLESTYLE");
+                    InspectDictionary(Resolve(header.Extension, "DICTIONARY"), record.Handle!,
+                        record.Type == "TABLESTYLE" ? "table-style" : "roundtrip");
                 }
             }
         }
