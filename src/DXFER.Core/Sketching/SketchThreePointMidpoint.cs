@@ -5,6 +5,17 @@ namespace DXFER.Core.Sketching;
 
 internal static class SketchThreePointMidpoint
 {
+    public static SketchSolveInitialGuess? CreationGuess(SketchSolveRequest request)
+    {
+        if (request.Constraints.Count != 1 || request.Dimensions.Count != 0) return null;
+        var relation = request.Constraints[0];
+        if (relation.State == SketchConstraintState.Suppressed
+            || request.Document.Constraints.Any(c => c.Id == relation.Id)
+            || !TryResolve(request.Entities, relation, out _, out var points)) return null;
+        var target = Average(points[1], points[2]);
+        return Finite(target) ? new(relation.ReferenceKeys[0], target) : null;
+    }
+
     public static bool IsSatisfied(IReadOnlyList<DrawingEntity> entities, SketchConstraint constraint) =>
         TryResolve(entities, constraint, out _, out var points)
         && SketchGeometryEditor.AreClose(points[0], Average(points[1], points[2]));

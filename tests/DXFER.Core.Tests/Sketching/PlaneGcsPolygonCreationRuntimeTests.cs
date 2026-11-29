@@ -13,6 +13,23 @@ namespace DXFER.Core.Tests.Sketching;
 [Collection("PlaneGCS resource budget")]
 public sealed class PlaneGcsPolygonCreationRuntimeTests
 {
+    [Fact]
+    public void ThreePointMidpointCreationKeepsOuterPointsWithoutPersistentLocks()
+    {
+        var original = new DrawingDocument(new DrawingEntity[] {
+            new PointEntity(EntityId.Create("middle"), new(7, 5)),
+            new PointEntity(EntityId.Create("left"), new(2, 3)),
+            new PointEntity(EntityId.Create("right"), new(12, 3)) });
+        var relation = new SketchConstraint("m", SketchConstraintKind.Midpoint, ["middle", "left", "right"]);
+        using var runtime = CreateRuntime();
+        var solver = new PlaneGcsSketchSolverAdapter(runtime);
+        var first = solver.Solve(new(original, [relation], []));
+        first.Status.Should().BeOneOf(SketchSolveStatus.Solved, SketchSolveStatus.UnderConstrained);
+        first.Document.Entities.Cast<PointEntity>().Select(e => e.Location)
+            .Should().Equal(new Point2(7, 3), new Point2(2, 3), new Point2(12, 3));
+        first.Document.Constraints.Should().ContainSingle();
+    }
+
     public static IEnumerable<object[]> VertexCases()
     {
         foreach (var circumscribed in new[] { false, true })

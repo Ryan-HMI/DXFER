@@ -31,7 +31,11 @@ public sealed class PlaneGcsSketchSolverAdapter : ISketchSolver
             var fixedKeys = GetFixedKeys(request.FixedReferenceKeys, effective);
             // Retain acquisition identities until validation, even when they normalize to an existing lock.
             var validationKeys = request.RawFixedReferenceKeys.Concat(fixedKeys).Distinct(StringComparer.Ordinal).ToArray();
-            if (!PlaneGcsValidation.ValidateInput(effective, validationKeys, request.InitialGuesses, drag, out var reason))
+            IReadOnlyList<SketchSolveInitialGuess> guesses = request.InitialGuesses;
+            // Seed new midpoint intent at equilibrium without adding locks to either outer.
+            if (drag is null && guesses.Count == 0 && SketchThreePointMidpoint.CreationGuess(request) is { } guess)
+                guesses = [guess];
+            if (!PlaneGcsValidation.ValidateInput(effective, validationKeys, guesses, drag, out var reason))
                 return Failure(request, drag, reason);
             var document = PlaneGcsDocumentMapper.Document(effective);
             foreach (var entity in document.Entities) PlaneGcsDocumentMapper.CheckFinite(entity);
@@ -50,7 +54,7 @@ public sealed class PlaneGcsSketchSolverAdapter : ISketchSolver
             var wire = new PlaneGcsRequest(document,
                 request.Constraints.Select(PlaneGcsDocumentMapper.Constraint).ToArray(),
                 request.Dimensions.Select(d => PlaneGcsDocumentMapper.Dimension(effective, d)).ToArray(),
-                fixedKeys, request.InitialGuesses.Select(g =>
+                fixedKeys, guesses.Select(g =>
                     new PlaneGcsInitialGuess(g.ReferenceKey, PlaneGcsDocumentMapper.Point(g.Point))).ToArray(), drag,
                 attemptedDrivingIds);
             PlaneGcsResponse response;
