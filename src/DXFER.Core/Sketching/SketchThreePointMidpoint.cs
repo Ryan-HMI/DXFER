@@ -9,9 +9,23 @@ internal static class SketchThreePointMidpoint
     {
         if (request.Constraints.Count != 1 || request.Dimensions.Count != 0) return null;
         var relation = request.Constraints[0];
-        if (relation.State == SketchConstraintState.Suppressed
-            || request.Document.Constraints.Any(c => c.Id == relation.Id)
-            || !TryResolve(request.Entities, relation, out _, out var points)) return null;
+        if (relation.Kind != SketchConstraintKind.Midpoint || relation.State == SketchConstraintState.Suppressed
+            || request.Document.Constraints.Any(c => c.Id == relation.Id)) return null;
+        if (relation.ReferenceKeys.Count == 2)
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                var pointKey = relation.ReferenceKeys[1 - i];
+                if (!SketchReference.TryParse(relation.ReferenceKeys[i], out var lineRef)
+                    || !SketchGeometryEditor.TryGetLine(request.Entities, lineRef, out _, out var line)
+                    || !SketchReference.TryParse(pointKey, out var pointRef)
+                    || !SketchGeometryEditor.TryGetPoint(request.Entities, pointRef, out _)) continue;
+                var center = Average(line.Start, line.End);
+                return Finite(center) ? new(pointKey, center) : null;
+            }
+            return null;
+        }
+        if (!TryResolve(request.Entities, relation, out _, out var points)) return null;
         var target = Average(points[1], points[2]);
         return Finite(target) ? new(relation.ReferenceKeys[0], target) : null;
     }
