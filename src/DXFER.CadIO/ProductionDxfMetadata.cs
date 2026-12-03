@@ -193,6 +193,9 @@ internal static class ProductionDxfMetadata
                 Require(payload.Length == 1);
                 if (key is "BTDETID" or "BTPARTID" or "BTUNFLATTENEDPARTID" or "BTOWNERFACEID_")
                     Require(payload[0].Code == 1000 && payload[0].Value.Length > 0);
+                else if (key == "BTCOLOR")
+                    Require(payload[0].Code == 1071 && int.TryParse(payload[0].Value, NumberStyles.Integer,
+                        CultureInfo.InvariantCulture, out var color) && color is >= 0 and <= 0xffffff);
                 else if (key is "BTBENDANGLE" or "BTBENDRADIUS" or "BTBENDISUP" or "BTISBEND")
                 {
                     // These scalar annotations describe lines already removed by the

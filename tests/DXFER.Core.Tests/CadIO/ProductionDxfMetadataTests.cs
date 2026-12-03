@@ -85,6 +85,15 @@ public sealed class ProductionDxfMetadataTests
         ProductionDxfPreparation.Prepare(prepared.PreparedText).PreparedText.Should().Be(prepared.PreparedText);
     }
 
+    [Fact]
+    public void OnshapeEntityColorAcceptsOnlyAnOwnedRgbScalar()
+    {
+        var source = Dxf(objects: Dictionary.Replace("btDetId", "btColor") + Leaf.Replace("1000\npart-detail", "1071\n5064771"));
+        ProductionDxfPreparation.Prepare(source).Document.Entities.Should().ContainSingle();
+        Refused(source.Replace("5064771", "16777216"));
+        Refused(source.Replace("1071\n5064771", "340\nA"));
+    }
+
     [Theory]
     [InlineData("btDetId")]
     [InlineData("btPartId")]
