@@ -57,6 +57,8 @@ public sealed record SplineEntity : DrawingEntity
 
     public int Degree { get; }
 
+    public int ClosureFlags { get; init; }
+
     public IReadOnlyList<Point2> ControlPoints { get; }
 
     public IReadOnlyList<double> Knots { get; }
@@ -108,10 +110,10 @@ public sealed record SplineEntity : DrawingEntity
             IsConstruction,
             FitPoints.Select(point => point.Transform(transform)),
             StartTangentHandle is { } startTangentHandle ? startTangentHandle.Transform(transform) : null,
-            EndTangentHandle is { } endTangentHandle ? endTangentHandle.Transform(transform) : null);
+            EndTangentHandle is { } endTangentHandle ? endTangentHandle.Transform(transform) : null) { ClosureFlags = ClosureFlags };
 
     public override DrawingEntity WithConstruction(bool isConstruction) =>
-        new SplineEntity(Id, Degree, ControlPoints, Knots, Weights, isConstruction, FitPoints, StartTangentHandle, EndTangentHandle);
+        new SplineEntity(Id, Degree, ControlPoints, Knots, Weights, isConstruction, FitPoints, StartTangentHandle, EndTangentHandle) { ClosureFlags = ClosureFlags };
 
     public IReadOnlyList<Point2> GetSamplePoints() => _samplePoints.Value;
 

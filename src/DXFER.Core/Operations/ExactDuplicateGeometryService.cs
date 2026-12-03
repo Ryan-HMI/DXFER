@@ -71,7 +71,7 @@ public static class ExactDuplicateGeometryService
 
     private static double[] SplineCoordinates(SplineEntity spline)
     {
-        var values = new List<double> { spline.Degree, spline.ControlPoints.Count };
+        var values = new List<double> { spline.ClosureFlags, spline.Degree, spline.ControlPoints.Count };
         AddPoints(values, spline.ControlPoints);
         values.Add(spline.Knots.Count);
         values.AddRange(spline.Knots);

@@ -491,8 +491,7 @@ public static class DxfDocumentReader
     private static bool TryCreateSpline(IReadOnlyList<DxfPair> pairs, EntityId id, out SplineEntity spline)
     {
         spline = default!;
-        // Closed/periodic intent is not represented by the current entity/writer contract.
-        if (!TryReadOptionalFlags(pairs, out var flags) || (flags & 3) != 0
+        if (!TryReadOptionalFlags(pairs, out var flags)
             || !TryReadPointSequence(pairs, 10, 20, out var controlPoints)
             || !TryReadPointSequence(pairs, 11, 21, out var fitPoints))
             return false;
@@ -520,7 +519,14 @@ public static class DxfDocumentReader
         for (var index = 1; index < knots.Count; index++)
             if (knots[index] < knots[index - 1]) return false;
 
-        spline = new SplineEntity(id, degree, controlPoints, knots, weights, fitPoints: fitPoints);
+        var closure = flags & 3;
+        // Some exporters flag a clamped, explicitly closed curve as periodic.
+        // Wrapped periodic bases need a different evaluator; never guess closure.
+        if (closure != 0 && ((flags & 1) == 0 || (flags & ~15) != 0 || fitPoints.Count != 0 ||
+            controlPoints[0] != controlPoints[^1] || knots[0] != knots[degree] ||
+            knots[^1] != knots[controlPoints.Count] || weights.Any(weight => weight != 1d)))
+            return false;
+        spline = new SplineEntity(id, degree, controlPoints, knots, weights, fitPoints: fitPoints) { ClosureFlags = closure };
         return true;
     }
 

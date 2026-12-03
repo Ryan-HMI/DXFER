@@ -56,6 +56,23 @@ public sealed class DxfDocumentReaderSafetyTests
     }
 
     [Fact]
+    public void ExplicitlyClosedClampedSplineRetainsItsBasisAndFlagsThroughProductionRoundTrip()
+    {
+        var source = Spline.Replace("70\n12\n", "70\n11\n").Replace(Weights, "")
+            .Replace("10\n4\n20\n0\n", "10\n0\n20\n0\n");
+        var prepared = ProductionDxfPreparation.Prepare(Dxf(source));
+        var original = prepared.Document.Entities.OfType<SplineEntity>().Single();
+        var normalized = DrawingNormalizationService.AutoNormalize(prepared.Document).NormalizedDocument;
+        var reopened = ProductionDxfPreparation.Prepare(DxfDocumentWriter.Write(normalized)).Document.Entities.OfType<SplineEntity>().Single();
+        reopened.ClosureFlags.Should().Be(3);
+        reopened.Knots.Should().Equal(original.Knots);
+        reopened.ControlPoints.Should().Equal(normalized.Entities.OfType<SplineEntity>().Single().ControlPoints);
+        reopened.ControlPoints[0].Should().Be(reopened.ControlPoints[^1]);
+        AssertUnsafe(DxfDocumentReader.Read(Dxf(source.Replace("40\n0.35\n40\n1\n", "40\n0.35\n40\n0.9\n"))));
+        AssertUnsafe(DxfDocumentReader.Read(Dxf(Spline.Replace("70\n12\n", "70\n11\n").Replace(Weights, ""))));
+    }
+
+    [Fact]
     public void FitPointsDoNotSubstituteForMissingControlDefinition()
     {
         var fitOnly = "0\nSPLINE\n71\n3\n72\n0\n73\n0\n74\n3\n11\n0\n21\n0\n11\n1\n21\n2\n11\n4\n21\n0\n";

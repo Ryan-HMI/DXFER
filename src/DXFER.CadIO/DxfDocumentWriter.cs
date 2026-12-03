@@ -458,7 +458,8 @@ public static class DxfDocumentWriter
     {
         WriteEntityStyle(builder, document, spline);
         WritePair(builder, 100, "AcDbSpline");
-        WritePair(builder, 70, spline.Weights.Any(weight => Math.Abs(weight - 1d) > 0.000001) ? "12" : "8");
+        var flags = spline.Weights.Any(weight => Math.Abs(weight - 1d) > 0.000001) ? 12 : 8;
+        WritePair(builder, 70, (flags | spline.ClosureFlags).ToString(CultureInfo.InvariantCulture));
         WritePair(builder, 71, spline.Degree.ToString(CultureInfo.InvariantCulture));
         WritePair(builder, 72, spline.Knots.Count.ToString(CultureInfo.InvariantCulture));
         WritePair(builder, 73, spline.ControlPoints.Count.ToString(CultureInfo.InvariantCulture));
