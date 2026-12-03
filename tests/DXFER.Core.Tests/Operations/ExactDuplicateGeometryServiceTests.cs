@@ -45,7 +45,7 @@ public sealed class ExactDuplicateGeometryServiceTests
     }
 
     [Fact]
-    public void IdenticalPolygonEllipseAndSplineParametersDeduplicateButSplineStillNeedsLengthReview()
+    public void IdenticalPolygonEllipseAndSplineParametersDeduplicateAndSplineContributesEstimatedLength()
     {
         var polygon = new PolygonEntity(Id("p1"), new(0, 0), 3, 15, 5);
         var ellipse = new EllipseEntity(Id("e1"), new(10, 0), new(2, 1), .5);
@@ -55,7 +55,7 @@ public sealed class ExactDuplicateGeometryServiceTests
             SplineEntity.FromFitPoints(Id("s2"), [new(20, 0), new(21, 2), new(23, 0)])]);
         var result = ExactDuplicateGeometryService.Remove(document);
         result.RemovedCount.Should().Be(3);
-        CutPathLengthService.Calculate(result.Document).CutLengthInches.Should().BeNull();
+        CutPathLengthService.Calculate(result.Document).CutLengthInches.Should().BeGreaterThan(0);
     }
 
     [Fact]

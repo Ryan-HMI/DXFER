@@ -55,13 +55,22 @@ public sealed class CutPathLengthServiceTests
     }
 
     [Fact]
-    public void UnsupportedSplineNeverReturnsPartialLineLength()
+    public void EstimateIncludesFitSplineAndOtherCutGeometry()
     {
         var result = CutPathLengthService.Calculate(Document(DrawingUnits.Inches,
             new LineEntity(Id("cut"), P(0, 0), P(10, 0)),
             SplineEntity.FromFitPoints(Id("spline"), new[] { P(0, 0), P(2, 3), P(4, 0) })));
-        result.CutLengthInches.Should().BeNull();
-        result.CutLengthReviewReason.Should().Contain("Spline");
+        result.CutLengthInches!.Value.Should().BeInRange(17.2m, 19m);
+        result.CutLengthReviewReason.Should().BeNull();
+    }
+
+    [Fact]
+    public void RationalQuarterCircleSplineEstimateTracksArcLength()
+    {
+        var curve = new SplineEntity(Id("arc"), 2, [P(1, 0), P(1, 1), P(0, 1)],
+            [0, 0, 0, 1, 1, 1], [1, Math.Sqrt(0.5), 1]);
+        CutPathLengthService.Calculate(Document(DrawingUnits.Inches, curve))
+            .CutLengthInches!.Value.Should().BeApproximately((decimal)(Math.PI / 2), .001m);
     }
 
     [Fact]

@@ -73,8 +73,10 @@ public static class CutPathLengthService
                     && Math.Abs(ellipse.EndParameterDegrees - ellipse.StartParameterDegrees) <= 360.000001:
                     length = EllipseLength(ellipse, scale);
                     break;
-                case SplineEntity:
-                    return Review("Spline cut length requires review; existing fit/sampling has no guaranteed length tolerance.");
+                case SplineEntity spline:
+                    // Estimating uses the sampled curve; never substitute its control polygon.
+                    length = PathLength(spline.GetSamplePoints());
+                    break;
                 default:
                     return Review($"Unsupported or invalid {entity.Kind} cut geometry.");
             }

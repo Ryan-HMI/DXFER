@@ -30,8 +30,8 @@ public sealed class ProductionDxfLayerPlotStyleTests
         after.GetBounds().Should().Be(before.GetBounds());
         prepared.PreparedText.Should().NotContain(PlotStyle);
         prepared.Document.Metadata.Warnings.Should().Contain(w => w.Code == "production-metadata-removed");
-        CutPathLengthService.Calculate(prepared.Document).CutLengthInches.Should().BeNull();
-        CutPathLengthService.Calculate(prepared.Document).CutLengthReviewReason.Should().Contain("Spline");
+        CutPathLengthService.Calculate(prepared.Document).CutLengthInches.Should().BeGreaterThan(0);
+        CutPathLengthService.Calculate(prepared.Document).CutLengthReviewReason.Should().BeNull();
         source.Should().Be(Dxf());
         ProductionDxfPreparation.Prepare(prepared.PreparedText).PreparedText.Should().Be(prepared.PreparedText);
         var reopened = ProductionDxfPreparation.Prepare(DxfDocumentWriter.Write(prepared.Document));

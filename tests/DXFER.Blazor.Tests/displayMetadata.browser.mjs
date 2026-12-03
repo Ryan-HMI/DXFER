@@ -197,9 +197,9 @@ try {
     const basis = curves => curves.map(({ degree, knots, weights }) => ({ degree, knots, weights }));
     assert.deepEqual(basis(normalizedCurves), basis(originalCurves), 'normalization preserves exact spline basis');
     assert.ok(api.boundingWidth > 0 && api.boundingHeight > 0);
-    assert.equal(api.cutLengthInches, null);
+    assert.ok(api.cutLengthInches > 0);
     assert.equal(api.closedContourCount, null);
-    assert.match(api.cutLengthReviewReason, /Spline/);
+    assert.equal(api.cutLengthReviewReason, null);
     assert.match(api.contourReviewReason, /Spline/);
     assert.ok(Object.values(api.productionCleanup).every(value => value === 0));
     await save('api-normalized.dxf', api.normalizedDxf);

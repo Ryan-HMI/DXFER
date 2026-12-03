@@ -96,7 +96,7 @@ public sealed class DxfDocumentReaderSafetyTests
         spline.ControlPoints.Should().Equal(new Point2(0, 0), new Point2(1, 2), new Point2(3, 2), new Point2(4, 0));
         document.Metadata.Warnings.Should().NotContain(warning => warning.Code == CutPathLengthService.UnsafeImportCode);
         document.Metadata.UnsupportedEntityCounts.Should().BeEmpty();
-        CutPathLengthService.Calculate(document).CutLengthReviewReason.Should().Contain("Spline");
+        CutPathLengthService.Calculate(document).CutLengthReviewReason.Should().BeNull();
 
         var roundTripped = DxfDocumentReader.Read(DxfDocumentWriter.Write(document));
         var writtenSpline = roundTripped.Entities.Should().ContainSingle().Which.Should().BeOfType<SplineEntity>().Subject;

@@ -105,8 +105,8 @@ try {
     const result = await normalized.json();
     assert.equal(splines(result.normalizedDxf).length, originalCurves.length);
     assert.ok(result.boundingWidth > 0 && result.boundingHeight > 0);
-    assert.equal(result.cutLengthInches, null);
-    assert.match(result.cutLengthReviewReason, /Spline/);
+    assert.ok(result.cutLengthInches > 0);
+    assert.equal(result.cutLengthReviewReason, null);
     assert.deepEqual(Object.values(result.productionCleanup), [0, 0, 0, 0, 0, 0]);
     const refused = await page.request.post(`${base}/api/dxfer/normalize`, {
         multipart: { dxf: { name: 'unsafe.dxf', mimeType: 'application/dxf', buffer: unsafe } }
