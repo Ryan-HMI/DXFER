@@ -111,6 +111,7 @@ public sealed class ProductionDxfMetadataTests
     [InlineData("BTUNFLATTENEDPARTID", "1000\npart-detail\n")]
     [InlineData("BTOWNERFACEID_", "1000\npart-detail\n")]
     [InlineData("BTBENDANGLE", "40\n1.570796326794897\n")]
+    [InlineData("BTBENDOBJECTID", "1000\nfeature.derive.merge.bend_2.4\n")]
     [InlineData("BTBENDRADIUS", "40\n0.075\n")]
     [InlineData("BTBENDISUP", "290\n1\n")]
     [InlineData("BTISBEND", "290\n1\n")]
@@ -152,6 +153,7 @@ public sealed class ProductionDxfMetadataTests
 
     [Theory]
     [InlineData("btBendAngle", "40\n1.570796326794897\n")]
+    [InlineData("btBendObjectId", "1000\nfeature.derive.merge.bend_2.4\n")]
     [InlineData("btBendRadius", "40\n0.075\n")]
     [InlineData("btBendRadius", "40\n0\n")]
     [InlineData("btBendIsUp", "290\n0\n")]
@@ -179,6 +181,9 @@ public sealed class ProductionDxfMetadataTests
 
     [Theory]
     [InlineData("btBendAngle", "40\nNaN\n")]
+    [InlineData("btBendObjectId", "1005\nD\n")]
+    [InlineData("btBendObjectId", "1000\n\n")]
+    [InlineData("btBendObjectId", "1000\nfeature\n340\nD\n")]
     [InlineData("btBendAngle", "40\nInfinity\n")]
     [InlineData("btBendAngle", "1000\n1.57\n")]
     [InlineData("btBendRadius", "40\n-0.1\n")]

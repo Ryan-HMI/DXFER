@@ -196,7 +196,7 @@ internal static class ProductionDxfMetadata
                 else if (key == "BTCOLOR")
                     Require(payload[0].Code == 1071 && int.TryParse(payload[0].Value, NumberStyles.Integer,
                         CultureInfo.InvariantCulture, out var color) && color is >= 0 and <= 0xffffff);
-                else if (key is "BTBENDANGLE" or "BTBENDRADIUS" or "BTBENDISUP" or "BTISBEND")
+                else if (key is "BTBENDANGLE" or "BTBENDRADIUS" or "BTBENDISUP" or "BTISBEND" or "BTBENDOBJECTID")
                 {
                     // These scalar annotations describe lines already removed by the
                     // shared bend-layer policy; they are not retained design constraints.
@@ -208,6 +208,7 @@ internal static class ProductionDxfMetadata
                         "BTBENDRADIUS" => value.Code == 40 && Number(value.Value, out var radius) && radius >= 0,
                         "BTBENDISUP" => value.Code == 290 && value.Value is "0" or "1",
                         "BTISBEND" => value.Code == 290 && value.Value == "1",
+                        "BTBENDOBJECTID" => value.Code == 1000 && !string.IsNullOrWhiteSpace(value.Value),
                         _ => false
                     });
                 }
