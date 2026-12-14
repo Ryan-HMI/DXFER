@@ -36,6 +36,9 @@ public static class ClosedContourService
                 case LineEntity line:
                     points = [line.Start, line.End];
                     break;
+                case SplineEntity spline when IsStraightBezierSpan(spline):
+                    points = [spline.ControlPoints[0], spline.ControlPoints[^1]];
+                    break;
                 case PolylineEntity polyline:
                     points = polyline.Vertices;
                     break;
@@ -139,6 +142,39 @@ public static class ClosedContourService
             return Review("Contour topology could not be validated.");
         }
         return rings.Count > 0 ? new(rings.Count, null) : Review("No closed cut contours.");
+    }
+
+    private static bool IsStraightBezierSpan(SplineEntity spline)
+    {
+        var controls = spline.ControlPoints;
+        var knots = spline.Knots;
+        if (spline.Degree is < 1 or > 3 || controls.Count != spline.Degree + 1 ||
+            spline.FitPoints.Count != 0 || spline.ClosureFlags != 0 || spline.Weights.Any(w => w != 1) ||
+            knots.Count != 2 * controls.Count || !double.IsFinite(knots[0]) || !double.IsFinite(knots[^1]) ||
+            knots[0] >= knots[^1] || knots.Take(controls.Count).Any(k => k != knots[0]) ||
+            knots.Skip(controls.Count).Any(k => k != knots[^1])) return false;
+
+        // A Bezier lies in the control hull. Ordered projections rule out backtracking;
+        // the narrow hull permits only export roundoff, well below the topology tolerance.
+        var start = controls[0];
+        var dx = controls[^1].X - start.X;
+        var dy = controls[^1].Y - start.Y;
+        var length = Math.Sqrt(dx * dx + dy * dy);
+        if (!double.IsFinite(length) || length <= JoinToleranceInches) return false;
+        dx /= length;
+        dy /= length;
+        double previous = 0;
+        for (int i = 1; i < controls.Count - 1; i++)
+        {
+            var x = controls[i].X - start.X;
+            var y = controls[i].Y - start.Y;
+            var along = x * dx + y * dy;
+            var offset = x * dy - y * dx;
+            if (!double.IsFinite(along) || !double.IsFinite(offset) || Math.Abs(offset) > 1e-10 ||
+                along < previous || along > length) return false;
+            previous = along;
+        }
+        return true;
     }
 
     private static IReadOnlyList<Point2>? SampleCurve(double sweepRadians, double maximumRadiusInches,

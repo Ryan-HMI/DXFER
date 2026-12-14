@@ -164,6 +164,19 @@ public sealed class ClosedContourServiceTests
         ClosedContourService.Calculate(document).ClosedContourCount.Should().Be(1);
     }
 
+    [Theory]
+    [InlineData(3, 1e-14, 7, true)]
+    [InlineData(3, 0.1, 7, false)]
+    [InlineData(7, 0, 3, false)]
+    public void CubicBoundaryRequiresStraightOrderedControlHull(double x, double y, double next, bool straight)
+    {
+        var spline = new SplineEntity(Id("edge"), 3, [new(0, 0), new(x, y), new(next, 0), new(10, 0)],
+            [0, 0, 0, 0, 1, 1, 1, 1]);
+        var result = ClosedContourService.Calculate(Doc([spline, .. Rectangle().Skip(1)]));
+        result.ClosedContourCount.Should().Be(straight ? 1 : null);
+        ClosedContourService.Calculate(Doc([spline])).ClosedContourCount.Should().BeNull();
+    }
+
     private static DrawingEntity[] Rectangle() =>
         [Line("bottom", 0, 0, 10, 0), Line("right", 10, 5, 10, 0),
          Line("top", 10, 5, 0, 5), Line("left", 0, 0, 0, 5)];
