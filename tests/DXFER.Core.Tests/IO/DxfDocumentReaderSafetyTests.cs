@@ -73,6 +73,44 @@ public sealed class DxfDocumentReaderSafetyTests
     }
 
     [Fact]
+    public void ClampedClosedSplineAcceptsExportRoundoffWithoutDroppingACutOrInventingASegment()
+    {
+        const string start = "10\n-2.379048332744965\n20\n1.53764956365127\n";
+        const string end = "10\n-2.379048332744966\n20\n1.53764956365127\n";
+        var source = Spline.Replace("70\n12\n", "70\n11\n").Replace(Weights, "")
+            .Replace("10\n0\n20\n0\n", start).Replace("10\n4\n20\n0\n", end);
+        var prepared = ProductionDxfPreparation.Prepare(Dxf(Line + source)).Document;
+        prepared.Entities.Should().HaveCount(2);
+        var spline = prepared.Entities.OfType<SplineEntity>().Single();
+        spline.ControlPoints.Should().Equal(new Point2(-2.379048332744965, 1.53764956365127),
+            new Point2(1, 2), new Point2(3, 2), new Point2(-2.379048332744965, 1.53764956365127));
+        var normalized = DrawingNormalizationService.AutoNormalize(prepared).NormalizedDocument;
+        var reopened = ProductionDxfPreparation.Prepare(DxfDocumentWriter.Write(normalized)).Document;
+        var saved = reopened.Entities.OfType<SplineEntity>().Single();
+        saved.ClosureFlags.Should().Be(3);
+        saved.Knots.Should().Equal(spline.Knots);
+        saved.ControlPoints.Should().Equal(normalized.Entities.OfType<SplineEntity>().Single().ControlPoints);
+        CutPathLengthService.Calculate(reopened).CutLengthInches.Should().BePositive();
+
+        var open = DxfDocumentReader.Read(Dxf(source.Replace("70\n11\n", "70\n8\n"))).Entities.OfType<SplineEntity>().Single();
+        open.ControlPoints[^1].X.Should().Be(-2.379048332744966);
+        open.ClosureFlags.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("0", "0.000000000001")]
+    [InlineData("0.0000001", "0")]
+    [InlineData("100000000000", "100000000000.00002")]
+    public void ClosedSplineWithRealGapStillBlocksProductionEvenWithOtherGoodCuts(string first, string last)
+    {
+        var source = Spline.Replace("70\n12\n", "70\n11\n").Replace(Weights, "")
+            .Replace("10\n0\n20\n0\n", $"10\n0\n20\n{first}\n").Replace("10\n4\n20\n0\n", $"10\n0\n20\n{last}\n");
+        AssertUnsafe(DxfDocumentReader.Read(Dxf(Line + source)));
+        var prepare = () => ProductionDxfPreparation.Prepare(Dxf(Line + source));
+        prepare.Should().Throw<ProductionDxfPreparationException>();
+    }
+
+    [Fact]
     public void FitPointsDoNotSubstituteForMissingControlDefinition()
     {
         var fitOnly = "0\nSPLINE\n71\n3\n72\n0\n73\n0\n74\n3\n11\n0\n21\n0\n11\n1\n21\n2\n11\n4\n21\n0\n";

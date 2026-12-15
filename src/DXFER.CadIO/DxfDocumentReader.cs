@@ -522,12 +522,35 @@ public static class DxfDocumentReader
         var closure = flags & 3;
         // Some exporters flag a clamped, explicitly closed curve as periodic.
         // Wrapped periodic bases need a different evaluator; never guess closure.
-        if (closure != 0 && ((flags & 1) == 0 || (flags & ~15) != 0 || fitPoints.Count != 0 ||
-            controlPoints[0] != controlPoints[^1] || knots[0] != knots[degree] ||
-            knots[^1] != knots[controlPoints.Count] || weights.Any(weight => weight != 1d)))
-            return false;
+        if (closure != 0)
+        {
+            if ((flags & 1) == 0 || (flags & ~15) != 0 || fitPoints.Count != 0 ||
+                knots[0] != knots[degree] || knots[^1] != knots[controlPoints.Count] ||
+                weights.Any(weight => weight != 1d))
+                return false;
+
+            // Onshape can serialize the duplicated endpoint a few floating-point
+            // steps apart. Keep it exactly closed through transforms and re-export.
+            var first = controlPoints[0];
+            var last = controlPoints[^1];
+            if (first != last)
+            {
+                if (!SameExportCoordinate(first.X, last.X) || !SameExportCoordinate(first.Y, last.Y))
+                    return false;
+                var closed = controlPoints.ToArray();
+                closed[^1] = first;
+                controlPoints = closed;
+            }
+        }
         spline = new SplineEntity(id, degree, controlPoints, knots, weights, fitPoints: fitPoints) { ClosureFlags = closure };
         return true;
+
+        static bool SameExportCoordinate(double a, double b)
+        {
+            var scale = Math.Max(1d, Math.Max(Math.Abs(a), Math.Abs(b)));
+            var step = Math.BitIncrement(scale) - scale;
+            return Math.Abs(a - b) <= Math.Min(8 * step, 1e-13);
+        }
     }
 
     private static bool TryCreatePolyline(IReadOnlyList<Point2> points, bool closed, EntityId id, out PolylineEntity polyline)
