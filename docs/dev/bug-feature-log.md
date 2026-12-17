@@ -4,6 +4,14 @@ Use this log for bugs and feature requests that arrive while another task is act
 
 ## Open
 
+- [ ] FBK-20261217-001: Onshape form-center extensions held flat import before
+  measurement. The local cleanup candidate accepts the verified R14 and R2000
+  LINE attachments and keeps singular/plural center layers out of CUT. Local
+  replay passed. Do not deploy or reprocess until the existing omit-centers
+  rule versus requested dedicated marking workflow is settled. No cross
+  generation, etch routing or machine acceptance. See
+  [owner checks](user-test-tracking.md#form-centers-2026-12-17).
+
 - [ ] PROD-FLIGHT-PLOTSTYLE-20261118: Exact Ryan flight DXF refuses before rendering
   because layer group 390 references an absent plot style. Scoped candidate omits
   only the validated dangling display reference in its working copy, preserving

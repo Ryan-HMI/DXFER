@@ -137,6 +137,8 @@ public sealed class BatchDxfTearSlotTests
     [InlineData("SHEETMETAL_FORM_UP")]
     [InlineData("SHEETMETAL_FORM_DOWN")]
     [InlineData("SHEETMETAL_FORM_CENTERMARK")]
+    [InlineData("SHEETMETAL_FORM_CENTERMARKS")]
+    [InlineData("sheetmetal_form_centermarks")]
     public void FormLayersAreAutomaticallyRemovedEvenWithoutTears(string layer)
     {
         var original = Dxf(Line(layer, 0, 0, 1, 1));
@@ -145,6 +147,22 @@ public sealed class BatchDxfTearSlotTests
         result.TearSlotsCreated.Should().Be(0);
         result.Layers.Single(l => l.Name == layer).Should().Be(new BatchDxfLayer(layer, 1, true, false, true));
         Encoding.ASCII.GetString(original).Should().Contain(layer);
+    }
+
+    [Fact]
+    public void FormCentermarksCannotBecomeCutsOrInterfereWithTearSlots()
+    {
+        var marks = Line("SHEETMETAL_FORM_CENTERMARKS", 1, -.01, 1, .01)
+            + Line("SHEETMETAL_FORM_CENTERMARKS", .99, 0, 1.01, 0);
+        var slot = Line(Tear, 0, 0, 3, 0);
+        var expected = BatchDxfCutLayers.Consolidate(BatchDxfLayers.Prepare(Dxf(slot), []).Bytes);
+        var result = BatchDxfLayers.Prepare(Dxf(marks + slot), []);
+        result.TearSlotsCreated.Should().Be(1);
+        BatchDxfCutLayers.Consolidate(result.Bytes).Should().Equal(expected);
+
+        var marksOnly = BatchDxfLayerTests.Dxf(marks);
+        Action prepare = () => BatchDxfLayers.Prepare(marksOnly, []);
+        prepare.Should().Throw<InvalidDataException>().WithMessage("*no supported cutting geometry*");
     }
 
     [Fact]

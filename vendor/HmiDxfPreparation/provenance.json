@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "upstreamRepository": "HMI-Sync",
-  "upstreamCommit": "27a2939204c74fd62608328ff24341a40fe1ab73",
+  "upstreamCommit": "518bf2f2dc41dce5bc043a4027d77ab35b76330d",
   "files": [
     {
       "role": "test",
       "upstreamPath": "HMISync.Tests/Engineering/DxfCompatibilityOffsetTests.cs",
-      "upstreamSha256": "00c31db74d9f2dff89a4f9133255094b82b3de28cee52b69a0cbaf2be5a77ced",
+      "upstreamSha256": "d8e36eef3ba13bf2e8981baa2980f5beb4b6fca89d15d3ffd035d7251548cf19",
       "vendoredPath": "tests/DXFER.Core.Tests/ProductionPreparationVendor/DxfCompatibilityOffsetTests.cs",
-      "vendoredSha256": "00c31db74d9f2dff89a4f9133255094b82b3de28cee52b69a0cbaf2be5a77ced",
+      "vendoredSha256": "d8e36eef3ba13bf2e8981baa2980f5beb4b6fca89d15d3ffd035d7251548cf19",
       "adaptation": "verbatim"
     },
     {
@@ -38,9 +38,9 @@
     {
       "role": "algorithm",
       "upstreamPath": "HmiSync.Web/Production/BatchDxfTearSlots.cs",
-      "upstreamSha256": "c6c895b7d14ea447d820db468f0df93a86436cd65a74c07f74e58ac2d0b8e7b1",
+      "upstreamSha256": "170644e82cbf38c290f97fad0a7a174d95b5fb4f1ea75ac00fd7db18f60a717b",
       "vendoredPath": "vendor/HmiDxfPreparation/Production/BatchDxfTearSlots.cs",
-      "vendoredSha256": "c6c895b7d14ea447d820db468f0df93a86436cd65a74c07f74e58ac2d0b8e7b1",
+      "vendoredSha256": "170644e82cbf38c290f97fad0a7a174d95b5fb4f1ea75ac00fd7db18f60a717b",
       "adaptation": "verbatim"
     },
     {
@@ -70,9 +70,9 @@
     {
       "role": "test",
       "upstreamPath": "HMISync.Tests/Production/BatchDxfTearSlotTests.cs",
-      "upstreamSha256": "1d4b45ddc68221a2379ac7cb10732edab073ebee9543561c79f7693c8ef7fb31",
+      "upstreamSha256": "798bbface1105471fb66d860e3aa9bfd927c171c8bda27af4d9a91c0bbc45a75",
       "vendoredPath": "tests/DXFER.Core.Tests/ProductionPreparationVendor/BatchDxfTearSlotTests.cs",
-      "vendoredSha256": "1d4b45ddc68221a2379ac7cb10732edab073ebee9543561c79f7693c8ef7fb31",
+      "vendoredSha256": "798bbface1105471fb66d860e3aa9bfd927c171c8bda27af4d9a91c0bbc45a75",
       "adaptation": "verbatim"
     },
     {

@@ -37,7 +37,9 @@ internal static class ProductionDxfMetadata
         private readonly HashSet<int> removalReferences = [];
         private readonly HashSet<int> omittedLayerPlotStyles = [];
         private readonly List<(int Start, int End)> spans = [];
-        private bool legacyXrecords;
+        private string? version;
+        private bool LegacyXrecords => version is "AC1012" or "AC1014";
+        private Record[]? classes;
 
         public byte[] Prepare()
         {
@@ -53,8 +55,9 @@ internal static class ProductionDxfMetadata
             var headerFields = fileHeaders.SelectMany(r => r.Fields).ToArray();
             var versions = headerFields.Select((pair, index) => (pair, index))
                 .Where(item => item.pair.Code == 9 && item.pair.Value == "$ACADVER").ToArray();
-            legacyXrecords = fileHeaders.Length == 1 && versions.Length == 1 && versions[0].index + 1 < headerFields.Length
-                && headerFields[versions[0].index + 1] is { Code: 1, Value: "AC1012" or "AC1014" };
+            if (fileHeaders.Length == 1 && versions.Length == 1 && versions[0].index + 1 < headerFields.Length
+                && headerFields[versions[0].index + 1] is { Code: 1 } declaration)
+                version = declaration.Value;
             foreach (var record in records)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -76,15 +79,15 @@ internal static class ProductionDxfMetadata
             // Check inbound links across the entire file before deleting owned objects.
             // A second consumer, including a soft owner or XDATA handle, must not dangle.
             foreach (var record in records)
-            foreach (var pair in record.Fields.Where(p => IsReference(p.Code)))
-            {
-                if (pair.Value == "0") continue;
-                if (omittedLayerPlotStyles.Contains(pair.Start)) continue;
-                Require(handles.TryGetValue(pair.Value, out var target));
-                if (removed.Contains(target!) || target!.Section is "ENTITIES" or "BLOCKS")
-                    Require(removalReferences.Contains(pair.Start));
-                else Require(target.Section == "TABLES" || inspected.Contains(target));
-            }
+                foreach (var pair in record.Fields.Where(p => IsReference(p.Code)))
+                {
+                    if (pair.Value == "0") continue;
+                    if (omittedLayerPlotStyles.Contains(pair.Start)) continue;
+                    Require(handles.TryGetValue(pair.Value, out var target));
+                    if (removed.Contains(target!) || target!.Section is "ENTITIES" or "BLOCKS")
+                        Require(removalReferences.Contains(pair.Start));
+                    else Require(target.Section == "TABLES" || inspected.Contains(target));
+                }
 
             if (spans.Count == 0) return source;
             using var output = new MemoryStream(source.Length);
@@ -176,7 +179,13 @@ internal static class ProductionDxfMetadata
             var last = header.ExtensionPairs[^1];
             var next = Array.IndexOf(entity.Fields, last) + 1;
             spans.Add((header.ExtensionPairs[0].Start, next < entity.Fields.Length ? entity.Fields[next].Start : entity.End));
-            foreach (var (key, leaf) in Entries(dictionary))
+            var entries = Entries(dictionary).ToArray();
+            if (entries.Any(e => e.Key == "BTENDPOINTSREGIONINDICES"))
+            {
+                InspectCenterMark(entity, dictionary, entries);
+                return;
+            }
+            foreach (var (key, leaf) in entries)
             {
                 if (leaf.Type == "ACAD_PROXY_OBJECT")
                 {
@@ -221,6 +230,53 @@ internal static class ProductionDxfMetadata
                 }
                 Remove(leaf);
             }
+        }
+
+        private void InspectCenterMark(Record entity, Record dictionary, (string Key, Record Record)[] entries)
+        {
+            var layers = entity.Fields.Where(p => p.Code == 8).ToArray();
+            Require(version is "AC1014" or "AC1015" && entity.Type == "LINE" && layers.Length == 1
+                && BatchDxfTearSlots.IsFormCenterMarkToken(BatchDxfLayers.Token(layers[0].Value)));
+            Require(entries.Length == 2 && entries.Any(e => e.Key == "BTISCENTERLINE")
+                && dictionary.Fields.Any(p => p is { Code: 280, Value: "1" })
+                && dictionary.Fields.Count(p => p.Code == 360) == 2);
+            var flag = entries.Single(e => e.Key == "BTISCENTERLINE").Record;
+            var region = entries.Single(e => e.Key == "BTENDPOINTSREGIONINDICES").Record;
+            Own(flag, dictionary.Handle!);
+            Own(region, dictionary.Handle!);
+            // Only the verified Onshape payloads for each format are disposable.
+            // R14 wraps both annotations in proxies; R2000 uses a typed Boolean.
+            if (version == "AC1014")
+            {
+                Require(!dictionary.Fields.Any(p => p.Code == 281));
+                Require(CenterMarkProxyPayload(flag) is [{ Code: 93, Value: "34" }, { Code: 310, Value: "40C8804040" }]);
+                Require(CenterMarkProxyPayload(region) is
+                    [{ Code: 93, Value: "170" }, { Code: 310, Value: "45280000000000000000002800000000000000000000" }]);
+            }
+            else
+            {
+                Require(dictionary.Fields.Any(p => p is { Code: 281, Value: "1" }));
+                var centerline = ReadHeader(flag);
+                Require(flag.Type == "XRECORD" && centerline.Extension is null && centerline.Body is
+                    [{ Code: 100, Value: "AcDbXrecord" }, { Code: 280, Value: "1" }, { Code: 290, Value: "1" }]);
+                Require(CenterMarkProxyPayload(region) is
+                    [{ Code: 95, Value: "23" }, { Code: 70, Value: "0" }, { Code: 93, Value: "180" },
+                    { Code: 310, Value: "4528000000000000000000280000000000000000001010" }]);
+            }
+            Remove(flag);
+            Remove(region);
+        }
+
+        private Pair[] CenterMarkProxyPayload(Record record)
+        {
+            var header = ReadHeader(record);
+            Require(record.Type == "ACAD_PROXY_OBJECT" && header.Extension is null && header.Body is
+                [{ Code: 100, Value: "AcDbProxyObject" }, { Code: 90, Value: "499" }, { Code: 91 }, ..]);
+            Require(ProxyClass(header.Body[2]).Fields is
+                [{ Code: 1, Value: "XRECORD" }, { Code: 2, Value: "AcDbXrecord" },
+                { Code: 3, Value: "ObjectDBX Classes" }, { Code: 90, Value: "0" },
+                { Code: 280, Value: "0" }, { Code: 281, Value: "0" }]);
+            return header.Body[3..];
         }
 
         private static bool IsDiscardedBend(Record entity)
@@ -373,7 +429,7 @@ internal static class ProductionDxfMetadata
                         "ACAD_TABLESTYLE" => "collection:TABLESTYLE",
                         "ACAD_VISUALSTYLE" => "collection:VISUALSTYLE",
                         "ACDBVARIABLEDICTIONARY" => "variables",
-                        "ACDBHEADERROUNDTRIPXREC" when legacyXrecords => "legacy-header",
+                        "ACDBHEADERROUNDTRIPXREC" when LegacyXrecords => "legacy-header",
                         "ACDB_RECOMPOSE_DATA" => "table-recompose",
                         "DWGPROPS" => "XRECORD",
                         "ONSHAPE_DATA" => "onshape",
@@ -445,7 +501,7 @@ internal static class ProductionDxfMetadata
 
         private void InspectLegacyHeaderValue(Record record, string key)
         {
-            Require(legacyXrecords && ReadHeader(record).Extension is null);
+            Require(LegacyXrecords && ReadHeader(record).Extension is null);
             var payload = XrecordPayload(record);
             if (key == "INSUNITS")
             {
@@ -481,21 +537,29 @@ internal static class ProductionDxfMetadata
                     && (IsMetadataScalar(payload[0]) || IsReference(payload[0].Code)));
         }
 
+        private Record ProxyClass(Pair field)
+        {
+            Require(int.TryParse(field.Value, out var classId));
+            classes ??= records.Where(r => r.Section == "CLASSES" && r.Type == "CLASS").ToArray();
+            Require(classId >= 500 && classId - 500 < classes.Length);
+            return classes[classId - 500];
+        }
+
         private void InspectLegacyProxy(Record record, string expectedType)
         {
             var header = ReadHeader(record);
             var body = header.Body;
-            Require(legacyXrecords && header.Extension is null && body.Length >= 5
+            Require(LegacyXrecords && header.Extension is null && body.Length >= 5
                 && body[0] is { Code: 100, Value: "AcDbProxyObject" } && body[1] is { Code: 90, Value: "499" }
                 && body[2].Code == 91 && body[3].Code == 93);
-            Require(int.TryParse(body[2].Value, out var classId));
-            var classes = records.Where(r => r.Section == "CLASSES" && r.Type == "CLASS").ToArray();
-            Require(classId >= 500 && classId - 500 < classes.Length);
-            var definition = classes[classId - 500];
+            var definition = ProxyClass(body[2]);
             var className = expectedType switch
             {
-                "XRECORD" => "AcDbXrecord", "SCALE" => "AcDbScale",
-                "VISUALSTYLE" => "AcDbVisualStyle", "MLEADERSTYLE" => "AcDbMLeaderStyle", _ => ""
+                "XRECORD" => "AcDbXrecord",
+                "SCALE" => "AcDbScale",
+                "VISUALSTYLE" => "AcDbVisualStyle",
+                "MLEADERSTYLE" => "AcDbMLeaderStyle",
+                _ => ""
             };
             Require(className.Length > 0 && definition.Fields.Count(p => p.Code == 1) == 1
                 && definition.Fields.Single(p => p.Code == 1).Value == expectedType
@@ -614,7 +678,7 @@ internal static class ProductionDxfMetadata
             }
             // R13/R14 exporters omit the later cloning flag. Do not skip the first
             // payload field: it still needs the same scalar/reference validation.
-            else Require(legacyXrecords);
+            else Require(LegacyXrecords);
             return fields[payloadStart..];
         }
 

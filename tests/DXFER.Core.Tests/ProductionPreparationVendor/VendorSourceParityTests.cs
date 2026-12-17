@@ -7,7 +7,7 @@ namespace DXFER.Core.Tests.ProductionPreparationVendor;
 
 public sealed class VendorSourceParityTests
 {
-    private const string PinnedCommit = "27a2939204c74fd62608328ff24341a40fe1ab73";
+    private const string PinnedCommit = "518bf2f2dc41dce5bc043a4027d77ab35b76330d";
     private const string VendorDirectory = "vendor/HmiDxfPreparation/";
     private static readonly string[] AlgorithmPaths =
     [

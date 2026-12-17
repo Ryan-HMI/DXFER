@@ -1,5 +1,29 @@
 # User Test Tracking
 
+## Form Centers 2026-12-17
+
+FBK-20261217-001: USER-FAILED on Production `51b9414`. AUTO-PASSED and
+APP-VERIFIED for **local import under the existing omit-centers policy only**.
+No deployed fix, record repair, independent QA or approval for a marking layer.
+
+- The reported R2000 and a second R14 flat both refused on the unmodified
+  build. Isolated replays preserved all cut primitives (163 and 109) and the
+  measured cut lengths. The R2000 result was byte-identical to the verified
+  control without center marks. A second normalization changed neither result.
+- Local Open, Download, 1440/390 px canvas checks and retaining the open
+  drawing on refusal passed. Synthetic louver and Sync callback checks passed
+  against loopback, not a live Sync instance. No customer files are fixtures.
+- This exception is limited to LINEs on the two recognized form center layers,
+  with the two owned Onshape annotations, version-specific complete payloads
+  and matching proxy class. Altered or shared attachments still refuse.
+  The exception does not apply to polylines, polygons, circles, arcs, ellipses,
+  splines, points, dimensions or constraint glyphs/references. Existing
+  geometry and native-intent checks still apply.
+- The source already has four crosses. No guessed sizing or generation of
+  missing marks. Preserving centers for etch instead of omitting them needs a
+  shop decision and downstream verification: the existing manufacturing path
+  consolidates retained lines onto CUT, even if their source layer is renamed.
+
 ## Production Cleanup 2026-11-04
 
 PROD-CLEANUP-20261104: AUTO-PASSED / APP-VERIFIED. Installed Test `898307e`,

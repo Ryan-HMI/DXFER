@@ -1,6 +1,6 @@
 # Pinned HMI DXF Preparation
 
-Source: HMI-Sync commit `27a2939204c74fd62608328ff24341a40fe1ab73`.
+Source: HMI-Sync commit `518bf2f2dc41dce5bc043a4027d77ab35b76330d`.
 DXFER compiles this pinned implementation into `DXFER.CadIO` using repository-relative
 Compile links. Building and testing do not require a Sync checkout or application.
 
@@ -21,6 +21,9 @@ and SHA256, and any mechanical extraction. Algorithm hashes must match upstream
 hashes exactly. The local `.gitattributes` files retain LF bytes across checkouts.
 
 ## Regression Coverage
+
+The 2026-12-17 pin recognizes both Onshape form centermark layer spellings
+before cut consolidation, adds cleanup regressions, and formats the offset tests.
 
 The 2026-11-18 pin adds the canonical bare-CR offset guard and its 21 focused
 regressions. All other imported files remain byte-identical to the previous pin.

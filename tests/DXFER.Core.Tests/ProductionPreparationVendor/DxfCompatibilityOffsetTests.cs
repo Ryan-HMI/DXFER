@@ -10,9 +10,9 @@ public sealed class DxfCompatibilityOffsetTests
     public static IEnumerable<object[]> SupportedFormats()
     {
         foreach (var endings in new[] { "LF", "CRLF", "mixed" })
-        foreach (var bom in new[] { false, true })
-        foreach (var finalNewline in new[] { false, true })
-            yield return new object[] { endings, bom, finalNewline };
+            foreach (var bom in new[] { false, true })
+                foreach (var finalNewline in new[] { false, true })
+                    yield return new object[] { endings, bom, finalNewline };
     }
 
     [Theory]

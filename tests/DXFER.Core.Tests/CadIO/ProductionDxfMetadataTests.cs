@@ -269,6 +269,88 @@ public sealed class ProductionDxfMetadataTests
         Refused(Dxf(circle, objects));
     }
 
+    private const string RegionPayload = "4528000000000000000000280000000000000000001010";
+    private const string R14RegionPayload = "45280000000000000000002800000000000000000000";
+
+    private static string CenterMarkSource(string layer = "SHEETMETAL_FORM_CENTERMARKS", bool r14 = false)
+    {
+        const string classes = "0\nSECTION\n2\nCLASSES\n0\nCLASS\n1\nXRECORD\n2\nAcDbXrecord\n"
+            + "3\nObjectDBX Classes\n90\n0\n280\n0\n281\n0\n0\nENDSEC\n";
+        static string Proxy(string handle, string data) =>
+            "0\nACAD_PROXY_OBJECT\n5\n" + handle + "\n102\n{ACAD_REACTORS\n330\nB\n102\n}\n330\nB\n"
+            + "100\nAcDbProxyObject\n90\n499\n91\n500\n" + data + "\n";
+        var proxy = Proxy("D", r14 ? "93\n170\n310\n" + R14RegionPayload : "95\n23\n70\n0\n93\n180\n310\n" + RegionPayload);
+        var dictionary = Dictionary.Replace("btDetId", "btIsCenterline") + "3\nbtEndPointsRegionIndices\n360\nD\n";
+        if (r14) dictionary = dictionary.Replace("281\n1\n", "").Replace("btIsCenterline", "BTISCENTERLINE")
+            .Replace("btEndPointsRegionIndices", "BTENDPOINTSREGIONINDICES");
+        var flag = r14 ? Proxy("C", "93\n34\n310\n40C8804040") : Leaf.Replace("1000\npart-detail", "290\n1");
+        var mark = Line.Replace("8\nCUT", "100\nAcDbEntity\n8\n" + layer + "\n100\nAcDbLine");
+        const string cut = "0\nCIRCLE\n5\nE\n8\nCUT\n10\n1\n20\n1\n40\n0.5\n";
+        return Dxf(mark + cut, dictionary + flag + proxy)
+            .Replace("2\nHEADER\n", "2\nHEADER\n9\n$ACADVER\n1\n" + (r14 ? "AC1014" : "AC1015") + "\n")
+            .Replace("0\nSECTION\n2\nENTITIES", classes + "0\nSECTION\n2\nBLOCKS\n0\nENDSEC\n0\nSECTION\n2\nENTITIES");
+    }
+
+    [Theory]
+    [InlineData("SHEETMETAL_FORM_CENTERMARKS", false)]
+    [InlineData("sheetmetal_form_centermark", false)]
+    [InlineData("SHEETMETAL_FORM_CENTERMARK", true)]
+    public void OnshapeCenterMarkIsNeitherACutNorABoundsInput(string layer, bool r14)
+    {
+        var source = CenterMarkSource(layer, r14).Replace("\n", "\r\n");
+        var prepared = ProductionDxfPreparation.Prepare(source);
+        prepared.Document.Entities.Should().ContainSingle().Which.Should().BeOfType<CircleEntity>();
+        prepared.Document.GetBounds().Width.Should().Be(1);
+        prepared.Document.GetBounds().Height.Should().Be(1);
+        prepared.Cleanup.CleanupLayersRemoved.Should().Be(1);
+        prepared.PreparedText.ToUpperInvariant().Should().NotContain("BTISCENTERLINE").And.NotContain("BTENDPOINTSREGIONINDICES")
+            .And.NotContain("ACAD_XDICTIONARY").And.NotContain("ACAD_PROXY_OBJECT");
+        ProductionDxfPreparation.Prepare(prepared.PreparedText).PreparedText.Should().Be(prepared.PreparedText);
+    }
+
+    [Fact]
+    public void R14CenterMarksRequireBothExactXrecordProxies()
+    {
+        var source = CenterMarkSource("SHEETMETAL_FORM_CENTERMARK", r14: true);
+        Refused(CenterMarkSource("CUT", r14: true));
+        Refused(source.Replace("AC1014", "AC1015"));
+        Refused(source.Replace("AC1014", "AC1012"));
+        Refused(source.Replace("34\n310", "33\n310"));
+        Refused(source.Replace("40C8804040", "40C8804000"));
+        Refused(source.Replace(R14RegionPayload, R14RegionPayload + "\n340\nE"));
+        Refused(source.Replace("170\n310", "180\n310"));
+        Refused(source.Replace("2\nAcDbXrecord", "2\nAcDbEntity"));
+    }
+
+    [Fact]
+    public void CenterMarkMetadataMustDescribeOnlyTheOwnedNonCutLine()
+    {
+        var source = CenterMarkSource();
+        foreach (var layer in new[] { "CUT", "SHEETMETAL_CUT_LINES", "SHEETMETAL_FORM_CENTERMARKS_2", "BEND", "SHEETMETAL_FORM_TEAR" })
+            Refused(CenterMarkSource(layer));
+        Refused(source.Replace("0\nLINE\n", "0\nCIRCLE\n"));
+        Refused(source.Replace("AC1015", "AC1014"));
+        Refused(source.Replace("AC1015", "AC1027"));
+        Refused(source.Replace("AcDbDictionary\n280\n1", "AcDbDictionary\n280\n0"));
+        Refused(source.Replace("AcDbXrecord\n280\n1", "AcDbXrecord\n280\n4"));
+        Refused(source.Replace("btIsCenterline\n360\nC", "btIsCenterline\n350\nC"));
+        Refused(source.Replace("btEndPointsRegionIndices\n360\nD", "btEndPointsRegionIndices\n360\nC"));
+        Refused(source.Replace("330\nB\n100\nAcDbXrecord", "330\nE\n100\nAcDbXrecord"));
+        Refused(source.Replace("290\n1", "290\n0"));
+        Refused(source.Replace("3\nbtIsCenterline\n360\nC\n", "").Replace(
+            Leaf.Replace("1000\npart-detail", "290\n1"), ""));
+        Refused(source.Replace("btEndPointsRegionIndices", "UnknownConstraint"));
+        Refused(source.Replace("330\nB\n100\nAcDbProxyObject", "330\nE\n100\nAcDbProxyObject"));
+        Refused(source.Replace("1\nXRECORD", "1\nUNKNOWN"));
+        Refused(source.Replace("2\nAcDbXrecord", "2\nAcDbEntity"));
+        Refused(source.Replace("281\n0\n0\nENDSEC", "281\n1\n0\nENDSEC"));
+        Refused(source.Replace("91\n500", "91\n501"));
+        Refused(source.Replace("93\n180", "93\n179"));
+        Refused(source.Replace(RegionPayload, RegionPayload[..^2] + "FF"));
+        Refused(source.Replace(RegionPayload, RegionPayload + "\n340\nE"));
+        Refused(source.Replace("40\n0.5", "40\n0.5\n340\nD"));
+    }
+
     [Fact]
     public void MetadataDoesNotProtectSmallHolesOrLouverTearsFromCleanup()
     {

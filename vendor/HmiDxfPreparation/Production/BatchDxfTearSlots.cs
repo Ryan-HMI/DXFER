@@ -15,7 +15,12 @@ internal static class BatchDxfTearSlots
         internal bool CleanupLayer(string layer) => Form(layer) || (Active && Tear(layer));
     }
     private static bool Tear(string layer) => Token(layer) == "SHEETMETALFORMTEAR";
-    private static bool Form(string layer) => Token(layer) is "SHEETMETALFORMUP" or "SHEETMETALFORMDOWN" or "SHEETMETALFORMCENTERMARK";
+    internal static bool IsFormCenterMarkToken(string token) => token is "SHEETMETALFORMCENTERMARK" or "SHEETMETALFORMCENTERMARKS";
+    private static bool Form(string layer)
+    {
+        var token = Token(layer);
+        return token is "SHEETMETALFORMUP" or "SHEETMETALFORMDOWN" || IsFormCenterMarkToken(token);
+    }
     private readonly record struct Point(double X, double Y)
     {
         public static Point operator +(Point a, Point b) => new(a.X + b.X, a.Y + b.Y);
