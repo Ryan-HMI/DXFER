@@ -16,11 +16,26 @@ public partial class DrawingWorkbench
     }
     private string? _layerError;
     private bool _layersCollapsed;
-    private IReadOnlyDictionary<string, DxfEntityStyle> Layers => DrawingLayerService.GetLayers(_document);
+    // The editor replaces the immutable document on edit, undo and redo.
+    // Count once per document, not once per layer on every pointer event.
+    private sealed class LayerSummary(DrawingDocument document)
+    {
+        public DrawingDocument Source { get; } = document;
+        public IReadOnlyDictionary<string, DxfEntityStyle> Layers { get; } = DrawingLayerService.GetLayers(document);
+        public IReadOnlyDictionary<string, int> Counts { get; } = document.Entities
+            .GroupBy(e => DrawingLayerService.LayerName(document, e.Id.Value), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.OrdinalIgnoreCase);
+        public IReadOnlyList<string> Unused { get; } = DrawingLayerService.UnusedLayerNames(document);
+    }
+
+    private LayerSummary? _layerSummary;
+    private LayerSummary CurrentLayers => _layerSummary?.Source == _document
+        ? _layerSummary : _layerSummary = new LayerSummary(_document);
+    private IReadOnlyDictionary<string, DxfEntityStyle> Layers => CurrentLayers.Layers;
     private string SelectedLayerName => Layers.ContainsKey(_selectedLayerName) ? _selectedLayerName : "0";
     private DxfEntityStyle SelectedLayer => Layers[SelectedLayerName];
     private bool LayersReadOnly => _document.Metadata.Mode == DrawingDocumentMode.ReferenceOnly;
-    private int LayerCount(string name) => _document.Entities.Count(e => DrawingLayerService.LayerName(_document, e.Id.Value).Equals(name, StringComparison.OrdinalIgnoreCase));
+    private int LayerCount(string name) => CurrentLayers.Counts.GetValueOrDefault(name);
 
     private void PickLayer(string name)
     {

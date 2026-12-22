@@ -87,5 +87,7 @@ public enum CadIconName
     Plus,
     SelectLayer,
     Close,
-    Check
+    Check,
+    Wrench,
+    Layers
 }

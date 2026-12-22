@@ -455,7 +455,10 @@ public partial class DrawingWorkbench : IDisposable, IAsyncDisposable
         Command(WorkbenchCommandId.PointToOrigin, null, CadIconName.PointToOrigin, "Point to origin", !CanMoveSelectedPointToOrigin, tooltip: "Move the selected point to global origin."),
         Command(WorkbenchCommandId.VectorToX, null, CadIconName.VectorToX, "Vector to X", !CanAlignSelectedVector, tooltip: "Align the selected line, segment, or two selected points to global X."),
         Command(WorkbenchCommandId.VectorToY, null, CadIconName.VectorToY, "Vector to Y", !CanAlignSelectedVector, tooltip: "Align the selected line, segment, or two selected points to global Y."),
-        Command(WorkbenchCommandId.RemoveDuplicates, null, CadIconName.RemoveDuplicates, "Remove duplicates", disabled: !HasDocument || _document.Metadata.Mode == DrawingDocumentMode.ReferenceOnly, tooltip: "Remove exact duplicate cut entities. Different layers and referenced sketch geometry are preserved.")
+        Command(WorkbenchCommandId.RemoveDuplicates, null, CadIconName.RemoveDuplicates, "Remove duplicates", disabled: !HasDocument || _document.Metadata.Mode == DrawingDocumentMode.ReferenceOnly, tooltip: "Remove exact duplicate cut entities. Different layers and referenced sketch geometry are preserved."),
+        Command(WorkbenchCommandId.RepairGeometry, null, CadIconName.Wrench, "Repair geometry",
+            disabled: !HasDocument || LayersReadOnly || PatternEditing,
+            tooltip: "Repair geometry: review small endpoint gaps and collapsed spline controls.")
     };
 
     private string WorkbenchCssClass
@@ -1006,6 +1009,9 @@ public partial class DrawingWorkbench : IDisposable, IAsyncDisposable
                 break;
             case WorkbenchCommandId.ToolHotkeys:
                 MenuCommandService.OpenHotkeyOptions();
+                break;
+            case WorkbenchCommandId.RepairGeometry:
+                OpenCleanup(false);
                 break;
             case WorkbenchCommandId.RemoveDuplicates:
                 RemoveExactDuplicates();
@@ -3599,6 +3605,7 @@ public partial class DrawingWorkbench : IDisposable, IAsyncDisposable
         bool metaKey,
         bool isEditableTarget)
     {
+        if (_cleanupSource is not null) return false;
         var press = new ToolHotkeyPress(key, ctrlKey, altKey, shiftKey, metaKey, isEditableTarget);
         if (!ToolHotkeys.TryResolve(press, out var commandId))
         {
@@ -4050,6 +4057,7 @@ public partial class DrawingWorkbench : IDisposable, IAsyncDisposable
         WorkbenchCommandId.GrainY => "Grain Y",
         WorkbenchCommandId.GrainFromVector => "Grain vector",
         WorkbenchCommandId.RemoveDuplicates => "Remove duplicates",
+        WorkbenchCommandId.RepairGeometry => "Repair geometry",
         WorkbenchCommandId.ToolHotkeys => "Tool hotkeys",
         _ => commandId.ToString()
     };

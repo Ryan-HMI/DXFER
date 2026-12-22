@@ -42,8 +42,9 @@ public static class SketchDirectEditValidationService
                 return Refuse("Direct edit would add or discard sketch intent.", out reason);
             var constraints = candidate.Constraints.ToDictionary(c => c.Id, StringComparer.Ordinal);
             var dimensions = candidate.Dimensions.ToDictionary(d => d.Id, StringComparer.Ordinal);
-            var protectedIds = before.Keys.Where(id => !DrawingLayerService.CanEdit(original, id)).ToHashSet(StringComparer.Ordinal);
-            if (after.Keys.Except(before.Keys).Any(id => !DrawingLayerService.CanEdit(candidate, id)))
+            // Resolve layer protection in bulk; CanEdit rebuilds the entire layer map per call.
+            var protectedIds = DrawingLayerService.ProtectedEntityIds(original);
+            if (DrawingLayerService.ProtectedEntityIds(candidate).Any(id => !before.ContainsKey(id)))
                 return Refuse("Direct edit would add geometry to a hidden or locked layer.", out reason);
             foreach (var constraint in original.Constraints)
             {

@@ -29,6 +29,9 @@ public sealed record DrawingDocumentMetadata
     public IReadOnlyDictionary<string, DxfEntityStyle> Layers { get; init; } =
         new Dictionary<string, DxfEntityStyle>(StringComparer.OrdinalIgnoreCase);
 
+    // Some DXF records (e.g. text or block contents) have no editable entity.
+    public IReadOnlyList<string> UnimportedLayerNames { get; init; } = Array.Empty<string>();
+
     public string ActiveLayerName { get; init; } = "0";
 
     public IReadOnlyList<PatternDefinition> Patterns { get; init; } = Array.Empty<PatternDefinition>();

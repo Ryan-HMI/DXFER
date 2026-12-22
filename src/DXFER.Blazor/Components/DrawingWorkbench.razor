@@ -201,6 +201,7 @@
             <header class="dxfer-operation-heading">
                 <h2>Layers</h2>
                 <div class="dxfer-layer-tools">
+                    <button type="button" title="Delete unused layers" aria-label="Delete unused layers" disabled="@(LayersReadOnly || PatternEditing)" @onclick="() => OpenCleanup(true)"><CadIcon Name="CadIconName.Layers" /></button>
                     <button type="button" title="Add layer" aria-label="Add layer" disabled="@LayersReadOnly" @onclick="AddLayer"><CadIcon Name="CadIconName.Plus" /></button>
                     <button type="button" title="@(_layersCollapsed ? "Expand layers" : "Collapse layers")" aria-label="@(_layersCollapsed ? "Expand layers" : "Collapse layers")" aria-expanded="@(_layersCollapsed ? "false" : "true")" @onclick="() => _layersCollapsed = !_layersCollapsed"><CadIcon Name="@(_layersCollapsed ? CadIconName.ChevronDown : CadIconName.ChevronUp)" /></button>
                 </div>
@@ -227,7 +228,7 @@
                     <div class="dxfer-layer-tools">
                         <button type="button" title="Select all on layer" aria-label="Select all on layer" disabled="@(SelectedLayer.IsHidden || SelectedLayer.IsLocked || LayerCount(SelectedLayerName) == 0)" @onclick="SelectLayerEntities"><CadIcon Name="CadIconName.SelectLayer" /></button>
                         <button type="button" title="Move selection to layer" aria-label="Move selection to layer" disabled="@(LayersReadOnly || _selectedEntityIds.Count == 0 || SelectedLayer.IsHidden || SelectedLayer.IsLocked)" @onclick="MoveToLayer"><CadIcon Name="CadIconName.Move" /></button>
-                        <button type="button" title="Delete empty layer" aria-label="Delete empty layer" disabled="@(LayersReadOnly || SelectedLayerName == "0" || SelectedLayerName == _document.Metadata.ActiveLayerName || LayerCount(SelectedLayerName) != 0)" @onclick="DeleteLayer"><CadIcon Name="CadIconName.Delete" /></button>
+                        <button type="button" title="Delete empty layer" aria-label="Delete empty layer" disabled="@(!CurrentLayers.Unused.Contains(SelectedLayerName, StringComparer.OrdinalIgnoreCase))" @onclick="DeleteLayer"><CadIcon Name="CadIconName.Delete" /></button>
                     </div>
                     <label class="dxfer-layer-current"><input type="radio" name="current-layer" aria-label="Use as current drawing layer" checked="@(SelectedLayerName == _document.Metadata.ActiveLayerName)" disabled="@(LayersReadOnly || SelectedLayer.IsHidden || SelectedLayer.IsLocked)" @onchange="SetCurrentLayer" />Current drawing layer</label>
                     @if (_layerError is not null) { <p role="alert">@_layerError</p> }
@@ -235,6 +236,10 @@
             }
         </section>
     </aside>
+    @if (_cleanupSource is not null)
+    {
+        <CleanupReview Document="_cleanupSource" DeleteLayers="_deletingLayers" Commit="CommitCleanup" OnClose="CloseCleanup" />
+    }
     }
 
     @if (IsSyncLaunch)

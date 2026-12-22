@@ -1,0 +1,151 @@
+@namespace DXFER.Blazor.Components
+
+<dialog class="dxfer-cleanup @(DeleteLayers ? "layer-review" : "repair-review")" aria-labelledby="cleanup-title"
+        @ref="_dialog" @onkeydown:stopPropagation="true">
+    <header>
+        <CadIcon Name="@(DeleteLayers ? CadIconName.Layers : CadIconName.Wrench)" />
+        <h2 id="cleanup-title">@(DeleteLayers ? "Delete unused layers" : "Repair geometry")</h2>
+        <button type="button" class="icon" title="Close" aria-label="Close" data-close @onclick="CloseAsync">
+            <CadIcon Name="CadIconName.Close" />
+        </button>
+    </header>
+    <div class="review-body">
+        @if (!DeleteLayers)
+        {
+            <section class="preview" aria-label="Repair preview">
+                <div class="preview-options">
+                    <div class="mode" role="group" aria-label="Geometry display">
+                        <button type="button" aria-pressed="@(_original ? "true" : "false")" @onclick="() => _original = true">Original</button>
+                        <button type="button" aria-pressed="@(!_original ? "true" : "false")" @onclick="() => _original = false">Preview</button>
+                    </div>
+                    <button type="button" class="icon" title="Fit drawing" aria-label="Fit drawing" @onclick="() => _focus = -1">
+                        <CadIcon Name="CadIconName.Fit" />
+                    </button>
+                </div>
+                <canvas aria-label="Drawing and repair locations"></canvas>
+                <div class="coordinates">
+                    @if (!NeedsScan && _focus >= 0)
+                    {
+                        var hit = _plan!.Findings[_focus];
+                        var repaired = !_original && _selected.Contains(_focus);
+                        @if (hit.Endpoints is { } ends)
+                        {
+                            var dx = (ends.Second.X - ends.First.X) / hit.Amount * 15;
+                            var dy = (ends.First.Y - ends.Second.Y) / hit.Amount * 15;
+                            <svg class="gap-detail @(repaired ? "resolved" : "")" viewBox="-24 -24 48 48" role="img" aria-label="Magnified endpoints">
+                                <line x1="@Number(-dx)" y1="@Number(-dy)" x2="@Number(dx)" y2="@Number(dy)" />
+                                <circle cx="@Number(-dx)" cy="@Number(-dy)" r="4" />
+                                <circle cx="@Number(dx)" cy="@Number(dy)" r="4" />
+                                @if (repaired)
+                                {
+                                    var x = (hit.Location.X - ends.First.X) / hit.Amount * 30 - dx;
+                                    var y = (ends.First.Y - hit.Location.Y) / hit.Amount * 30 - dy;
+                                    <circle class="joined" cx="@Number(x)" cy="@Number(y)" r="5" />
+                                }
+                            </svg>
+                        }
+                        <span>
+                            @if (hit.Endpoints is not null)
+                            {
+                                <strong>@(repaired ? "Coincident" : Amount(hit))</strong>
+                            }
+                            else if (hit.ControlCounts is { } controls)
+                            {
+                                <strong>@(repaired ? controls.Rebuilt : controls.Original) control points</strong>
+                            }
+                            X @Number(hit.Location.X) &nbsp; Y @Number(hit.Location.Y) @Units
+                        </span>
+                    }
+                    else
+                    {
+                        <span>@Document.Entities.Count entities &middot; @Units</span>
+                    }
+                </div>
+            </section>
+        }
+        <section class="choices" aria-label="@(DeleteLayers ? "Unused layers" : "Repair candidates")">
+            @if (!DeleteLayers)
+            {
+                <div class="tolerance">
+                    <label for="repair-tolerance">Tolerance (@Units)</label>
+                    <input id="repair-tolerance" type="number" step="any" min="@Number(Min)" max="@Number(Max)" required
+                           @bind="_input" @bind:event="oninput" @onkeydown="ToleranceKeyDown" />
+                    <button type="button" disabled="@(!ValidTolerance)" @onclick="Scan">Scan</button>
+                </div>
+            }
+            @if (NeedsScan)
+            {
+                <p class="empty" role="status">@(ValidTolerance ? "Tolerance changed. Scan to refresh." : $"Enter {Number(Min)} to {Number(Max)} {Units}.")</p>
+            }
+            else if (EntryCount == 0)
+            {
+                <p class="empty" role="status">@(DeleteLayers ? "No unused layers available to delete." : "No endpoint gaps or collapsed spline controls found within tolerance.")</p>
+            }
+            else
+            {
+                <label class="select-all">
+                    <input type="checkbox" data-all aria-label="Select all" disabled="@(_eligible == 0)"
+                           checked="@(_eligible > 0 && _selected.Count == _eligible)" @onchange="ToggleAll" />
+                    <span>Select all</span>
+                    <span class="count">@(_selected.Count) / @_eligible</span>
+                </label>
+                <div class="items" @key="_pageStart">
+                    @for (var i = _pageStart; i < PageEnd; i++)
+                    {
+                        var index = i;
+                        if (DeleteLayers)
+                        {
+                            var name = _layers[index];
+                            <label class="layer-row" @key="name">
+                                <input type="checkbox" aria-label="@name" checked="@_selected.Contains(index)" @onchange="e => Toggle(index, e)" />
+                                <span>@name</span>
+                                @if (Document.Metadata.Layers[name].IsHidden)
+                                {
+                                    <span class="muted" title="Hidden layer" aria-label="Hidden"><CadIcon Name="CadIconName.EyeOff" /></span>
+                                }
+                            </label>
+                        }
+                        else
+                        {
+                            var hit = _plan!.Findings[index];
+                            var label = Label(hit);
+                            <div class="repair-row @(_focus == index ? "focused" : "")" @key="index">
+                                <input type="checkbox" disabled="@(!hit.CanApply)" aria-label="@($"Select {label} {index + 1}")"
+                                       checked="@_selected.Contains(index)" @onchange="e => Toggle(index, e)" />
+                                <button type="button" class="locate" aria-label="@($"Locate {label} {index + 1}")"
+                                        aria-pressed="@(_focus == index ? "true" : "false")" title="@LocationTitle(hit)"
+                                        @onclick="() => _focus = _focus == index ? -1 : index">
+                                    <span class="summary">@label</span>
+                                    <span class="metric">@(hit.CanApply ? Amount(hit) : hit.ReviewReason)</span>
+                                    <span class="muted">@hit.Layer</span>
+                                    <CadIcon Name="CadIconName.Fit" />
+                                </button>
+                            </div>
+                        }
+                    }
+                </div>
+                @if (EntryCount > PageSize)
+                {
+                    <nav class="pages" aria-label="Review pages">
+                        <button type="button" class="icon" title="Previous page" aria-label="Previous page" disabled="@(_pageStart == 0)"
+                                @onclick="() => ShowPage(_pageStart - PageSize)"><CadIcon Name="CadIconName.ChevronUp" /></button>
+                        <span aria-live="polite">@(_pageStart + 1)&ndash;@PageEnd of @EntryCount</span>
+                        <button type="button" class="icon" title="Next page" aria-label="Next page" disabled="@(PageEnd == EntryCount)"
+                                @onclick="() => ShowPage(_pageStart + PageSize)"><CadIcon Name="CadIconName.ChevronDown" /></button>
+                    </nav>
+                }
+            }
+        </section>
+    </div>
+    @if (_error is not null)
+    {
+        <p role="alert">@_error</p>
+    }
+    <footer>
+        <button type="button" disabled="@_busy" @onclick="CloseAsync">Cancel</button>
+        <button type="button" class="commit" disabled="@(_busy || NeedsScan || _selected.Count == 0)" @onclick="ApplyAsync">
+            <CadIcon Name="@(DeleteLayers ? CadIconName.Delete : CadIconName.Check)" />
+            @(DeleteLayers ? "Delete" : "Apply") @(NeedsScan ? 0 : _selected.Count)
+        </button>
+    </footer>
+</dialog>

@@ -5,6 +5,8 @@ dependencies keep their own licenses and must remain isolated behind DXFER-owned
 interfaces when they affect downstream applications such as HMI-Sync.
 
 ## Current Bundled Assets
+- The wrench and layers-2 paths in `CadIcon.razor` are from lucide-static 0.468.0.
+  See `src/DXFER.Blazor/wwwroot/vendor/lucide/LICENSE.txt` for the ISC notice.
 
 - Bootstrap CSS assets under `src/DXFER.Web/wwwroot/bootstrap` are distributed
   under the MIT license by the Bootstrap authors.

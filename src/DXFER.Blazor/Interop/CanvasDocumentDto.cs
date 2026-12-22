@@ -112,7 +112,7 @@ public sealed record CanvasDocumentDto(
         return previews;
     }
 
-    private static CanvasEntityDto FromEntity(DrawingEntity entity, DrawingDocumentMetadata metadata)
+    internal static CanvasEntityDto FromEntity(DrawingEntity entity, DrawingDocumentMetadata metadata)
     {
         var id = entity.Id.Value;
         var kind = entity.Kind.ToLowerInvariant();

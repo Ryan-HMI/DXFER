@@ -1,3 +1,4 @@
+import { createCleanupReview } from "./canvas/cleanupReview.js?v=20261222-repair-review";
 import { sampleControlSpline } from "./canvas/splineGeometry.js";
 import { createPatternCardLayout } from "./canvas/patternFloatingCard.js?v=20261022-floating-pattern-card";
 import { lineSlotDraft, lineSlotSourceIsCurrent, lineSlotPreview } from "./canvas/lineSlot.js";
@@ -1128,6 +1129,10 @@ export function drawSnapCue(state) {
   }
   delete state.canvas.dataset.snapCueBox;
   // Keep accessible snap descriptions; markers/guides are drawn separately.
+}
+
+export function openCleanupReview(dialog, source) {
+  return createCleanupReview(dialog, source, drawEntity, getFitViewForDocument);
 }
 
 function drawEntity(state, entity, style) {
@@ -6684,7 +6689,7 @@ function handlePointerLeave(state) {
 }
 
 function handleKeyDown(state, event) {
-  if (event.target?.closest?.('.dxfer-context-menu')) return;
+  if (event.target?.closest?.('.dxfer-context-menu, dialog.dxfer-cleanup')) return;
   if (state.disposed || isEditableKeyTarget(event.target)) {
     return;
   }

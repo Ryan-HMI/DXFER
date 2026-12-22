@@ -1,5 +1,11 @@
 # User Test Tracking
 
+## Cleanup review, 2026-12-22
+
+- REPAIR-GEOMETRY-20261222: APP-VERIFIED locally in Chromium / PlaneGCS. Default 0.0001 in found three gaps and one tiny-span cubic on a 365-entity stencil. Switched Original/Preview, tested invalid and changed tolerances, a single repair, Undo/Redo and Apply 4. Download and reopen retained all entities including 147 splines. Independent DXF audit clean; 25 closed contours. No Onshape or machine acceptance claimed.
+- UNUSED-LAYERS-20261222: APP-VERIFIED locally. Select all / deselect one / Delete 46, Undo, Redo, Delete 1 left layer 0 and Visible. Cancel/Escape, keyboard focus return, desktop and 390px review layout checked. Synthetic browser replay covers used, locked and hidden layers.
+- AUTOMATED: 32 focused .NET tests, 2,139 JS tests and cleanupReview.browser.mjs passed. Full .NET 3,853 passed, one pre-existing SketchOrthogonalDistanceTests ellipse snapshot failure also on 3158acd. User retest pending for both tools. No automatic changes to existing files.
+
 ## Selection performance, 2026-12-22
 
 - STENCIL-SELECTION-20261222: USER-FAILED on Dev 7085a5f, awaiting user retest. AUTOMATED-PASSED for selection (2,139 JS tests, new display-settings test and 3,520 comparative picks). APP-VERIFIED in local Chrome on a 365-entity / 147-spline file: median pointer handling ~386 ms to ~2.3 ms; all 365 selected, measurement retained. Full .NET suite: 3,829 passed; the ellipse snapshot assertion in SketchOrthogonalDistanceTests also fails on unmodified 7085a5f. Selection changes do not repair or rewrite drawings.

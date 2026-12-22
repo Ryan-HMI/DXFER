@@ -9,7 +9,7 @@ namespace DXFER.Blazor.Components;
 
 public partial class DrawingCanvas : IAsyncDisposable
 {
-    private const string CanvasModulePath = "./_content/DXFER.Blazor/drawingCanvas.js?v=20261222-local-snap-search";
+    internal const string CanvasModulePath = "./_content/DXFER.Blazor/drawingCanvas.js?v=20261222-repair-review";
 
     private ElementReference _canvas;
     private ElementReference _dimensionOverlay;

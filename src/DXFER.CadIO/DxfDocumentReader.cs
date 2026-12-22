@@ -20,6 +20,7 @@ public static class DxfDocumentReader
         var entities = new List<DrawingEntity>();
         var entityStyles = new Dictionary<string, DxfEntityStyle>(StringComparer.Ordinal);
         var layerStyles = ReadLayerStyles(pairs);
+        var unimportedLayers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var currentLayer = "0";
         for (var i = 0; i + 1 < pairs.Length; i++)
             if (pairs[i].Code == 9 && pairs[i].Value == "$CLAYER" && pairs[i + 1].Code == 8 && layerStyles.ContainsKey(pairs[i + 1].Value))
@@ -35,6 +36,8 @@ public static class DxfDocumentReader
         {
             if (pairs[index].Code != 0)
             {
+                if (pairs[index].Code == 8 && section.Equals("BLOCKS", StringComparison.OrdinalIgnoreCase))
+                    unimportedLayers.Add(pairs[index].Value);
                 continue;
             }
 
@@ -155,6 +158,8 @@ public static class DxfDocumentReader
 
                     break;
             }
+            if (entities.Count == previousEntityCount && ReadString(rawPairs, 8) is { Length: > 0 } layer)
+                unimportedLayers.Add(layer);
             if (!nonCut && entities.Count == previousEntityCount
                 && entityType is "LINE" or "CIRCLE" or "ARC" or "ELLIPSE" or "LWPOLYLINE" or "POLYLINE" or "SPLINE")
                 AddCutWarning(cutWarnings, $"Malformed {entityType} geometry was not imported.");
@@ -169,6 +174,7 @@ public static class DxfDocumentReader
             UnsupportedEntityCounts = unsupportedEntityCounts,
             EntityStyles = entityStyles,
             Layers = layerStyles,
+            UnimportedLayerNames = unimportedLayers.Where(name => name != "0").ToArray(),
             ActiveLayerName = currentLayer
         };
 

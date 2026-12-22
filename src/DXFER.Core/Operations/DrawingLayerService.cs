@@ -50,15 +50,37 @@ public static class DrawingLayerService
         if (previousName is not null && layer.TrueColor != GetLayers(document)[previousName].TrueColor)
             foreach (var entity in document.Entities.Where(e => LayerName(document, e.Id.Value).Equals(previousName, StringComparison.OrdinalIgnoreCase)))
                 styles[entity.Id.Value] = styles.GetValueOrDefault(entity.Id.Value, new(name)) with { ColorNumber = 256, TrueColor = null };
-        return WithMetadata(document, document.Metadata with { Layers = layers, EntityStyles = styles, ActiveLayerName = active });
+        var unimported = document.Metadata.UnimportedLayerNames;
+        if (previousName is not null && name != previousName)
+            unimported = unimported.Select(n => n.Equals(previousName, StringComparison.OrdinalIgnoreCase) ? name! : n).ToArray();
+        return WithMetadata(document, document.Metadata with
+        {
+            Layers = layers, EntityStyles = styles, ActiveLayerName = active, UnimportedLayerNames = unimported
+        });
     }
 
-    public static DrawingDocument DeleteEmpty(DrawingDocument document, string name)
+    public static IReadOnlyList<string> UnusedLayerNames(DrawingDocument document)
     {
-        if (name == "0" || name.Equals(document.Metadata.ActiveLayerName, StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("The default or current drawing layer cannot be deleted.");
-        if (document.Entities.Any(e => LayerName(document, e.Id.Value).Equals(name, StringComparison.OrdinalIgnoreCase))) throw new ArgumentException("Move the layer's entities before deleting it.");
-        var layers = new Dictionary<string, DxfEntityStyle>(GetLayers(document), StringComparer.OrdinalIgnoreCase);
-        layers.Remove(name);
+        if (document.Metadata.Mode == DrawingDocumentMode.ReferenceOnly) return [];
+        var used = new HashSet<string>(document.Metadata.UnimportedLayerNames, StringComparer.OrdinalIgnoreCase)
+        {
+            "0", document.Metadata.ActiveLayerName
+        };
+        foreach (var entity in document.Entities) used.Add(LayerName(document, entity.Id.Value));
+        return document.Metadata.Layers.Where(p => !p.Value.IsLocked && !used.Contains(p.Key))
+            .Select(p => p.Key).ToArray();
+    }
+
+    public static DrawingDocument DeleteEmpty(DrawingDocument document, string name) => DeleteEmpty(document, [name]);
+
+    public static DrawingDocument DeleteEmpty(DrawingDocument document, IEnumerable<string> names)
+    {
+        var selected = names.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (selected.Count == 0) throw new ArgumentException("Select at least one empty layer.");
+        if (!selected.IsSubsetOf(UnusedLayerNames(document)))
+            throw new ArgumentException("Only unused, unlocked layers other than layer 0 and the current layer can be deleted.");
+        var layers = new Dictionary<string, DxfEntityStyle>(document.Metadata.Layers, StringComparer.OrdinalIgnoreCase);
+        foreach (var name in selected) layers.Remove(name);
         return WithMetadata(document, document.Metadata with { Layers = layers });
     }
 
@@ -90,11 +112,18 @@ public static class DrawingLayerService
         return WithMetadata(after, after.Metadata with { EntityStyles = styles });
     }
 
+    internal static HashSet<string> ProtectedEntityIds(DrawingDocument document)
+    {
+        var layers = GetLayers(document);
+        return document.Entities.Select(e => e.Id.Value)
+            .Where(id => layers[LayerName(document, id)] is { IsHidden: true } or { IsLocked: true })
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
     public static bool PreservesProtectedGeometry(DrawingDocument before, DrawingDocument after)
     {
-        var layers = GetLayers(before);
         var next = after.Entities.ToDictionary(e => e.Id.Value);
-        var protectedIds = before.Entities.Where(e => layers[LayerName(before, e.Id.Value)] is { IsHidden: true } or { IsLocked: true }).Select(e => e.Id.Value).ToHashSet();
+        var protectedIds = ProtectedEntityIds(before);
         foreach (var e in before.Entities.Where(e => protectedIds.Contains(e.Id.Value)))
             if (!next.TryGetValue(e.Id.Value, out var other) || e.GetType() != other.GetType()
                 || JsonSerializer.Serialize(e, e.GetType()) != JsonSerializer.Serialize(other, other.GetType())) return false;
