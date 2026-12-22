@@ -143,6 +143,7 @@ const MAX_ACQUIRED_SNAP_POINTS = 2;
 const ACQUIRED_SNAP_POINT_TTL_MS = 3000;
 const DYNAMIC_POINT_KEY_PREFIX = "__dynamic";
 const WORLD_GEOMETRY_TOLERANCE = 0.000001;
+const RELATIVE_TANGENT_TOLERANCE = 0.0001;
 const ORTHO_POLAR_SNAP_TOLERANCE = 6;
 const MAX_INFERENCE_GUIDE_SCREEN_DISTANCE = 360;
 const DIMENSION_ARROWHEAD_SIZE = 15;
@@ -7080,21 +7081,69 @@ export function pickPatternDirection(state, screenPoint) {
   return true;
 }
 
+// Only geometry that reaches the pick aperture can contribute a point snap.
+// Keep the original order (including locked references) and test whole pairs
+// so intersection keys keep their ordinal even when other crossings are far away.
+function nearbySnapEntities(state, entities, screenPoint) {
+  const cursor = screenToWorld(state, screenPoint);
+  const reach = SNAP_POINT_TOLERANCE / state.view.scale + 2 * WORLD_GEOMETRY_TOLERANCE;
+  const within = (point, margin) =>
+    Math.abs(point.x - cursor.x) <= margin && Math.abs(point.y - cursor.y) <= margin;
+
+  return entities.filter(entity => {
+    const kind = getEntityKind(entity);
+    if (kind === "circle" || kind === "arc") {
+      const center = getEntityCenter(entity);
+      const radius = getEntityRadius(entity);
+      // A partial arc still exposes its center. Include the tangent tolerance.
+      return center && isFinitePositive(radius) && within(center, reach + radius * (1 + RELATIVE_TANGENT_TOLERANCE));
+    }
+    if (kind === "ellipse") {
+      const ellipse = getEllipseFromEntity(entity);
+      return ellipse && within(ellipse.center, reach + Math.max(ellipse.majorLength, ellipse.minorLength));
+    }
+    if (kind === "point") {
+      const point = getPointEntityLocation(entity);
+      return point && within(point, reach);
+    }
+
+    let bounds = kind === "polygon" ? includeBoundsPoint(null, getEntityCenter(entity)) : null;
+    for (const point of getEntityPoints(entity)) bounds = includeBoundsPoint(bounds, point);
+    if (bounds) {
+      // Segment intersections accept parameters slightly beyond either end.
+      const pad = reach + WORLD_GEOMETRY_TOLERANCE * Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY);
+      if (cursor.x >= bounds.minX - pad && cursor.x <= bounds.maxX + pad
+        && cursor.y >= bounds.minY - pad && cursor.y <= bounds.maxY + pad) return true;
+    }
+
+    // A selected spline can have editable grips outside its sampled path.
+    return shouldShowPersistentSplineHandles(state, entity)
+      && (getSplineEditableSnapPoints(entity).some(snap => within(snap.point, reach))
+        || getSplineTangentHandleSnapPoints(entity).some(snap => within(snap.point, reach)));
+  });
+}
+
 function getNearestEntityHits(state, screenPoint, constraintTool = null, includeEdgeHits = false, includeLocked = false) {
   let nearestPointHit = null;
   let nearestEdgeHit = null;
   const edgeHits = includeEdgeHits ? [] : null;
 
-  for (const entity of getDocumentEntities(state.document)) {
+  const entities = getDocumentEntities(state.document);
+  const candidates = nearbySnapEntities(state, entities, screenPoint);
+  for (const entity of candidates) {
     if (entity.isLocked && !includeLocked) continue;
-    const pointHit = getEntityPointHit(state, entity, screenPoint);
+    const pointHit = getEntityPointHit(state, entity, screenPoint, candidates);
     if (pointHit
       && (!constraintTool || isTargetEligibleForConstraintTool(constraintTool, pointHit.target))
       && (preferRealGripAtSamePoint(state, pointHit, nearestPointHit)
         ?? (!nearestPointHit || pointHit.distance < nearestPointHit.distance))) {
       nearestPointHit = pointHit;
     }
+  }
 
+  // Dynamic inference and Power Trim also use edges outside the point aperture.
+  for (const entity of entities) {
+    if (entity.isLocked && !includeLocked) continue;
     const edgeHit = getEntityEdgeHit(state, entity, screenPoint);
     if (edgeHit
       && (!constraintTool || isTargetEligibleForConstraintTool(constraintTool, edgeHit.target))
@@ -7286,13 +7335,12 @@ function getScreenSegmentsDistance(screenPoint, segments) {
   }, Number.POSITIVE_INFINITY);
 }
 
-function getEntityPointHit(state, entity, screenPoint) {
+function getEntityPointHit(state, entity, screenPoint, entities) {
   if (getEntityKind(entity) === "point") {
     return getPointEntityHit(state, entity, screenPoint);
   }
 
   let nearestHit = null;
-  const entities = getDocumentEntities(state.document);
 
   for (const snapPoint of getSnapPoints(state, entity, entities)) {
     const screenSnapPoint = worldToScreen(state, snapPoint.point);
@@ -8237,8 +8285,8 @@ function entityIntersectsScreenRect(state, entity, rect) {
 
   const segments = getEntityScreenSegments(state, entity);
   if (segments.length === 0) {
-    const center = getEntityCenter(entity);
-    return center ? pointInScreenRect(worldToScreen(state, center), rect) : false;
+    const point = getEntityKind(entity) === "point" ? getPointEntityLocation(entity) : getEntityCenter(entity);
+    return point ? pointInScreenRect(worldToScreen(state, point), rect) : false;
   }
 
   return segments.some(segment =>
@@ -8644,7 +8692,7 @@ function getSegmentCurveTangentPoint(segmentStart, segmentEnd, curveEntity) {
     return null;
   }
 
-  const tolerance = Math.max(WORLD_GEOMETRY_TOLERANCE, radius * 0.0001);
+  const tolerance = Math.max(WORLD_GEOMETRY_TOLERANCE, radius * RELATIVE_TANGENT_TOLERANCE);
   if (Math.abs(projection.distance - radius) > tolerance) {
     return null;
   }

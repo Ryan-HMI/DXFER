@@ -1,5 +1,9 @@
 # User Test Tracking
 
+## Selection performance, 2026-12-22
+
+- STENCIL-SELECTION-20261222: USER-FAILED on Dev 7085a5f, awaiting user retest. AUTOMATED-PASSED for selection (2,139 JS tests, new display-settings test and 3,520 comparative picks). APP-VERIFIED in local Chrome on a 365-entity / 147-spline file: median pointer handling ~386 ms to ~2.3 ms; all 365 selected, measurement retained. Full .NET suite: 3,829 passed; the ellipse snapshot assertion in SketchOrthogonalDistanceTests also fails on unmodified 7085a5f. Selection changes do not repair or rewrite drawings.
+
 ## Current polyline axis investigation, 2026-10-19
 
 - POLYLINE-AXIS-20261019: USER-FAILED awaiting retest; AUTOMATED-PASSED and APP-VERIFIED on Dev9692551. Shared H/V writeback preserves whole contour.1890 core/942 JS/build pass;7 public browser scenarios and41 clean export audits cover open/closed edges, Fixed/driving conflicts, linked Offset refusal, actual unlink then alignment, history/native reopen/edit again. No automatic saved-data repair; Flux/Ryan acceptance not claimed.

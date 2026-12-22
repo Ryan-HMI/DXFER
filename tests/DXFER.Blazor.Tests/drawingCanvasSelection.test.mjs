@@ -494,6 +494,108 @@ test("persistent spline edit handles display only while the spline is selected",
   assert.equal(shouldShowPersistentSplineHandles(state, spline), true);
 });
 
+test("window and crossing boxes track the pointer, skip locked shapes and preserve geometry", () => withCanvasRuntime(() => {
+  const { canvas, context } = createRecordingCanvas();
+  const listeners = new Map();
+  canvas.addEventListener = (name, callback) => listeners.set(name, callback);
+  const instance = createDrawingCanvas(canvas, { invokeMethodAsync: async () => {} });
+  const doc = {
+    bounds: { minX: 0, minY: 0, maxX: 20, maxY: 16 },
+    entities: [
+      { id: "line", kind: "line", points: [{ x: 2, y: 5 }, { x: 4, y: 4 }] },
+      { id: "poly", kind: "polyline", points: [{ x: 5, y: 4 }, { x: 6, y: 5 }, { x: 7, y: 4 }] },
+      { id: "tri", kind: "polygon", points: [{ x: 9, y: 4 }, { x: 10, y: 6 }, { x: 11, y: 4 }] },
+      { id: "spline", kind: "spline", points: [{ x: 12, y: 4 }, { x: 15, y: 6 }, { x: 18, y: 5 }] },
+      { id: "circle", kind: "circle", center: { x: 4, y: 9 }, radius: 1 },
+      { id: "arc", kind: "arc", center: { x: 8, y: 9 }, radius: 1, startAngleDegrees: 0, endAngleDegrees: 90 },
+      { id: "ellipse", kind: "ellipse", center: { x: 12, y: 9 }, majorAxisEndPoint: { x: 2, y: 0 },
+        minorRadiusRatio: 0.5, startAngleDegrees: 0, endAngleDegrees: 360 },
+      { id: "pt", kind: "point", points: [{ x: 16, y: 9 }] },
+      { id: "locked", kind: "line", points: [{ x: 2, y: 11 }, { x: 6, y: 11 }], isLocked: true },
+      { id: "through", kind: "line", points: [{x: 0, y: 12}, {x: 20, y: 12}] }
+    ]
+  };
+  const before = structuredClone(doc);
+  instance.setDocument(doc, true);
+  const scale = Number(canvas.dataset.scale);
+  const fire = (type, x, y, ctrlKey = false) => listeners.get(type)({
+    pointerId: 1, button: 0, pointerType: "mouse", ctrlKey, preventDefault() {},
+    clientX: Number(canvas.dataset.offsetX) + x * scale, clientY: Number(canvas.dataset.offsetY) - y * scale
+  });
+  const inside = doc.entities.slice(0, 8).map(e => e.id);
+  fire("pointerdown", 1, 14);
+  fire("pointermove", 6, 10);
+  assert.equal(canvas.dataset.selectionBoxMode, "add:window");
+  assert.equal(instance.getSelectedKeys().length, 0);
+  const outline = () => context.calls.filter(c => c.method === "strokeRect").at(-1).args;
+  assertApproxEqual(outline()[2], 5 * scale);
+  fire("pointermove", 19, 2);
+  assertApproxEqual(outline()[2], 18 * scale);
+  fire("pointerup", 19, 2);
+  assert.deepEqual(instance.getSelectedKeys(), inside);
+  fire("pointerdown", 19, 14, true);
+  fire("pointermove", 1, 2, true);
+  assert.equal(canvas.dataset.selectionBoxMode, "deselect:crossing");
+  fire("pointerup", 1, 2, true);
+  assert.deepEqual(instance.getSelectedKeys(), []);
+  fire("pointerdown", 19, 14);
+  fire("pointermove", 1, 2);
+  fire("pointerup", 1, 2);
+  assert.deepEqual(instance.getSelectedKeys(), [...inside, "through"]);
+  assert.equal(canvas.dataset.selectionBoxMode, "");
+  assert.deepEqual(doc, before);
+  instance.dispose();
+}));
+
+test("pointer snaps do not compare every sampled spline with every other spline", () => {
+  // Count geometry access instead of relying on machine-dependent elapsed time.
+  let reads = 0;
+  const entities = Array.from({ length: 96 }, (_, i) => {
+    const points = Array.from({ length: 26 }, (_, j) => ({ x: 4 * i + j / 25, y: 5 + j / 50 }));
+    return { id: "s" + i, kind: "spline", get points() { reads++; return points; } };
+  });
+  const state = createHitTestState(entities);
+  assert.equal(findNearestTarget(state, { x: 480, y: 50 })?.key, "s12|point|start|48|5");
+  assert.equal(findNearestTarget(state, { x: 501, y: 5 }), null);
+  assert.ok(reads < entities.length * 16, `expected local snap work, got ${reads} geometry reads`);
+});
+
+test("snap search keeps crossing ordinals, locked references and moved geometry current", () => {
+  const beam = { id: "beam", kind: "line", points: [{ x: 0, y: 5 }, { x: 10, y: 5 }] };
+  const guide = { id: "guide", kind: "polyline", isLocked: true,
+    points: [{ x: 2, y: 2 }, { x: 2, y: 9 }, { x: 7, y: 9 }, { x: 7, y: 2 }] };
+  const state = createHitTestState([beam, guide]);
+  assert.equal(findNearestTarget(state, { x: 70, y: 50 })?.key, "beam|point|intersection-guide-1|7|5");
+  assert.equal(findNearestTarget(state, { x: 70, y: 10 }), null);
+  guide.points[2].x = guide.points[3].x = 8;
+  assert.equal(findNearestTarget(state, { x: 70, y: 50 })?.key, "beam");
+  state.view = { scale: 20, offsetX: -50, offsetY: 120 };
+  assert.equal(findNearestTarget(state, { x: 110, y: 20 })?.key, "beam|point|intersection-guide-1|8|5");
+});
+
+test("snap search retains arc centers and selected control grips outside the displayed curve", () => {
+  const arc = { id: "arc", kind: "arc", center: { x: 5, y: 6 }, radius: 5, startAngleDegrees: 30, endAngleDegrees: 40 };
+  const controls = [{ x: 10, y: 2 }, { x: 12, y: 8 }, { x: 14, y: 2 }];
+  const spline = { id: "s", kind: "spline", startTangentControlPointIndex: 1, controlPoints: controls,
+    points: [{ x: 10, y: 2 }, { x: 12, y: 5 }, { x: 14, y: 2 }] };
+  const state = createHitTestState([spline, arc]);
+  assert.equal(findNearestTarget(state, { x: 50, y: 40 })?.key, "arc|point|center|5|6");
+  assert.equal(findNearestTarget(state, { x: 120, y: 20 }), null);
+  state.selectedKeys = new Set(["s"]);
+  assert.equal(findNearestTarget(state, { x: 120, y: 20 })?.label, "control-1");
+  const handle = getPersistentSplineTangentHandlesForEntity(spline)[0].forward;
+  assert.equal(findNearestTarget(state, { x: handle.x * 10, y: 100 - handle.y * 10 })?.label, "tangent-start");
+});
+
+test("snap search includes tangent contacts and an endpoint exactly at pixel tolerance", () => {
+  const state = createHitTestState([
+    { id: "base", kind: "line", points: [{ x: 1, y: 1 }, { x: 12, y: 1 }] },
+    { id: "round", kind: "circle", center: { x: 4, y: 3 }, radius: 2, isLocked: true }
+  ]);
+  assert.equal(findNearestTarget(state, { x: 40, y: 90 })?.label, "tangent-round");
+  assert.equal(findNearestTarget(state, { x: 128, y: 90 })?.label, "end");
+});
+
 test("selected spline fit points are selectable point targets", () => {
   const spline = {
     id: "spline-a",

@@ -2942,7 +2942,7 @@ public partial class DrawingWorkbench : IDisposable, IAsyncDisposable
     private void OnHoveredEntityChanged(string? entityId)
     {
         _hoveredEntityId = entityId;
-        _ = InvokeAsync(StateHasChanged);
+        if (_activeTool == WorkbenchTool.Measure) _ = InvokeAsync(StateHasChanged);
     }
 
     private void OnSelectionChanged(IReadOnlySet<string> selectedEntityIds)

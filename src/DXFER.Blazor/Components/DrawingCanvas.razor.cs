@@ -9,7 +9,7 @@ namespace DXFER.Blazor.Components;
 
 public partial class DrawingCanvas : IAsyncDisposable
 {
-    private const string CanvasModulePath = "./_content/DXFER.Blazor/drawingCanvas.js?v=20261104-center-creation-intent";
+    private const string CanvasModulePath = "./_content/DXFER.Blazor/drawingCanvas.js?v=20261222-local-snap-search";
 
     private ElementReference _canvas;
     private ElementReference _dimensionOverlay;
@@ -18,6 +18,12 @@ public partial class DrawingCanvas : IAsyncDisposable
     private DotNetObjectReference<DrawingCanvas>? _dotNetReference;
     private DrawingDocument? _renderedDocument;
     private WorkbenchTool? _renderedActiveTool;
+    private bool? _renderedOriginAxes;
+    private bool? _renderedAllConstraints;
+    private (GrainDirection Direction, double? Angle)? _renderedGrain;
+    private bool? _renderedConstructionMode;
+    private bool? _renderedAutomaticSnap;
+    private bool? _renderedInvertZoom;
     private int _renderedSelectionResetToken;
     private int _renderedDocumentFitToken = -1;
     private MeasurementSpan? _renderedMeasurement;
@@ -308,12 +314,7 @@ public partial class DrawingCanvas : IAsyncDisposable
                 await SetActiveToolAsync();
             }
 
-            await SetOriginAxesVisibilityAsync();
-            await SetConstraintVisibilityAsync();
-            await SetGrainDirectionAsync();
-            await SetConstructionModeAsync();
-            await _canvasInstance.InvokeVoidAsync("setAutomaticSnapConstraints", AutomaticSnapConstraints);
-            await _canvasInstance.InvokeVoidAsync("setInvertWheelZoom", InvertWheelZoom);
+            await SetDisplayOptionsAsync();
             await SetMeasurementAsync();
             await SetCornerPreviewAsync();
         }
@@ -335,12 +336,7 @@ public partial class DrawingCanvas : IAsyncDisposable
         _renderedSelectionResetToken = SelectionResetToken;
         await SetCanvasDocumentAsync();
         await SetActiveToolAsync();
-        await SetOriginAxesVisibilityAsync();
-        await SetConstraintVisibilityAsync();
-        await SetGrainDirectionAsync();
-        await SetConstructionModeAsync();
-        await _canvasInstance.InvokeVoidAsync("setAutomaticSnapConstraints", AutomaticSnapConstraints);
-        await _canvasInstance.InvokeVoidAsync("setInvertWheelZoom", InvertWheelZoom);
+        await SetDisplayOptionsAsync();
         await SetMeasurementAsync();
         await SetCornerPreviewAsync();
     }
@@ -389,7 +385,7 @@ public partial class DrawingCanvas : IAsyncDisposable
 
         HoveredEntityId = selectionKey;
         HoveredEntityChanged?.Invoke(HoveredEntityId);
-        _ = InvokeAsync(StateHasChanged);
+        if (ShowToolbar) _ = InvokeAsync(StateHasChanged);
         return Task.CompletedTask;
     }
 
@@ -740,24 +736,42 @@ public partial class DrawingCanvas : IAsyncDisposable
         await _canvasInstance.InvokeVoidAsync("setDocument", dto, shouldFitDocument);
     }
 
-    private async Task SetOriginAxesVisibilityAsync()
+    private async Task SetDisplayOptionsAsync()
     {
-        if (_canvasInstance is null)
+        if (_canvasInstance is null) return;
+
+        // Parent renders on selection and live measurements. Replaying these
+        // setters on every render repaints the entire drawing several times.
+        if (_renderedOriginAxes != ShowOriginAxes)
         {
-            return;
+            _renderedOriginAxes = ShowOriginAxes;
+            await _canvasInstance.InvokeVoidAsync("setOriginAxesVisible", ShowOriginAxes);
         }
-
-        await _canvasInstance.InvokeVoidAsync("setOriginAxesVisible", ShowOriginAxes);
-    }
-
-    private async Task SetConstraintVisibilityAsync()
-    {
-        if (_canvasInstance is null)
+        if (_renderedAllConstraints != ShowAllConstraints)
         {
-            return;
+            _renderedAllConstraints = ShowAllConstraints;
+            await _canvasInstance.InvokeVoidAsync("setShowAllConstraints", ShowAllConstraints);
         }
-
-        await _canvasInstance.InvokeVoidAsync("setShowAllConstraints", ShowAllConstraints);
+        if (_renderedGrain != (GrainDirection, GrainAngleDegrees))
+        {
+            _renderedGrain = (GrainDirection, GrainAngleDegrees);
+            await _canvasInstance.InvokeVoidAsync("setGrainDirection", GrainDirection.ToString(), GrainAngleDegrees);
+        }
+        if (_renderedConstructionMode != ConstructionMode)
+        {
+            _renderedConstructionMode = ConstructionMode;
+            await _canvasInstance.InvokeVoidAsync("setConstructionMode", ConstructionMode);
+        }
+        if (_renderedAutomaticSnap != AutomaticSnapConstraints)
+        {
+            _renderedAutomaticSnap = AutomaticSnapConstraints;
+            await _canvasInstance.InvokeVoidAsync("setAutomaticSnapConstraints", AutomaticSnapConstraints);
+        }
+        if (_renderedInvertZoom != InvertWheelZoom)
+        {
+            _renderedInvertZoom = InvertWheelZoom;
+            await _canvasInstance.InvokeVoidAsync("setInvertWheelZoom", InvertWheelZoom);
+        }
     }
 
     private async Task SetActiveToolAsync()
@@ -769,26 +783,6 @@ public partial class DrawingCanvas : IAsyncDisposable
 
         await _canvasInstance.InvokeVoidAsync("setActiveTool", ActiveTool?.ToString() ?? "select");
         _renderedActiveTool = ActiveTool;
-    }
-
-    private async Task SetGrainDirectionAsync()
-    {
-        if (_canvasInstance is null)
-        {
-            return;
-        }
-
-        await _canvasInstance.InvokeVoidAsync("setGrainDirection", GrainDirection.ToString(), GrainAngleDegrees);
-    }
-
-    private async Task SetConstructionModeAsync()
-    {
-        if (_canvasInstance is null)
-        {
-            return;
-        }
-
-        await _canvasInstance.InvokeVoidAsync("setConstructionMode", ConstructionMode);
     }
 
     private async Task ClearSelectionStateAsync()
