@@ -1,5 +1,9 @@
 # User Test Tracking
 
+## Midpoint constraint, 2026-12-23
+
+- THREE-POINT-MIDPOINT-20261019: USER-PASSED. Ryan reported that the DXFER Midpoint constraint looks like it works OK. This is a scoped user check, not a claim that every pick order, dimensioned sketch, snap or alignment case was replayed. No drawing changes or data repair required.
+
 ## Drop to open, 2026-12-23
 
 - DROP-OPEN-20261223: APP-VERIFIED locally with Chromium / PlaneGCS. A disk drop opened the 365-entity stencil. Drop, picker, invalid files, duplicate drop, dirty replacement, modal guard and narrow layout passed. User test pending.
