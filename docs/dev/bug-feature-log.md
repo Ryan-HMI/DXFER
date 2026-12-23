@@ -4,6 +4,11 @@ Use this log for bugs and feature requests that arrive while another task is act
 
 ## Open
 
+- [x] DROP-OPEN-20261223 (local app verified): Drag a single drawing onto DXFER Dev to open it through the same keyed File > Open input. Retain the size limit, replacement checks and DWG viewer message. Reject unsupported files, folders and multiple files without navigating away. Block competing opens or modal interference.
+  - Applicability: document input only. Line, polyline, polygon, circle, arc, ellipse, spline, point, dimension and constraint glyph/reference all retain the existing reader's behavior. No tool drag, geometry, constraint or solver changes.
+  - Layout contract: reuse the drawing workspace without shifting any canvas, toolbar or dock. Indicate a file drag with a non-interactive, viewport-bounded cue that clears on exit/drop. Retain ordinary keyboard and pointer Open and all existing dialog controls; fit narrow screens without horizontal overflow.
+  - Browser coverage: dropOpen.browser.mjs checks a real file from disk plus synthetic canvas drag events, file picker reuse, same-input collision, invalid/empty files, modal blocking, unsaved change acceptance/cancellation and a 360px view. No Sync callback or saved drawing change.
+
 - [x] REPAIR-GEOMETRY-20261222 (local app verified): explicit Cleanup review on editable drawings. Merge unambiguous nearby open endpoints at the midpoint, and repair bad control splines only with a bounded deviation. Highlight the location and proposed change; choose fixes, cancel or apply as a single undo step. Never edit on scan, import or export.
   - Applicability: same-layer line, polyline and clamped control-spline ends. Arcs and partial ellipses are fixed-shape anchors for an eligible open endpoint, never reshaped. Circles, full ellipses, polygons and closed paths have no open ends. Standalone points are not cut joins. Do not merge annotations, dimension or constraint glyphs, protected geometry (references, patterns, construction, hidden or locked layers), ambiguous groups or unsupported spline forms.
 - [x] UNUSED-LAYERS-20261222 (local app verified): select any/all unused layers for a single undoable delete; preserve default, active, locked and populated layers including hidden, construction and referenced source content. No entity deletion.

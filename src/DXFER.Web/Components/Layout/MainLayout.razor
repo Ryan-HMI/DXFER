@@ -32,7 +32,7 @@
                         <label class="app-menu-command app-menu-file-command">
                             <span>Open local DXF/DWG...</span>
                             <InputFile @key="_fileInputKey" OnChange="OpenHeaderFileAsync"
-                                       accept=".dxf,.dwg"
+                                       accept=".dxf,.dwg" data-drawing-open
                                        class="app-menu-file-input" />
                         </label>
                         @if (EnableSyncIntegration)
@@ -82,6 +82,10 @@
             @Body
         </article>
     </main>
+    <div class="drawing-drop" data-drawing-drop role="status" hidden>
+        <CadIcon Name="CadIconName.FolderOpen" />
+        <span></span>
+    </div>
 </div>
 
 @if (_isSyncConnectOpen)

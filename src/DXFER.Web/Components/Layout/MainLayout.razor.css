@@ -7,6 +7,40 @@
     flex: 0 0 auto;
 }
 
+.drawing-drop:not([hidden]) {
+    position: fixed;
+    z-index: 1100;
+    top: 64px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.625rem 0.875rem;
+    max-width: calc(100vw - 2rem);
+    width: max-content;
+    background: var(--dx-raised, #151b24);
+    color: var(--dx-text, #d6dde5);
+    border: 1px solid var(--dx-accent, #66d9ff);
+    border-radius: 4px;
+    box-shadow: 0 4px 16px #0005;
+    font-size: 14px;
+    pointer-events: none;
+}
+
+.drawing-drop[data-error] {
+    border-color: #e2b96f;
+}
+
+.page:has(.drawing-drop:not([hidden], [data-error]))::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 1099;
+    border: 2px dashed var(--dx-accent, #66d9ff);
+    pointer-events: none;
+}
+
 .document-header {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 90px 88px 76px;

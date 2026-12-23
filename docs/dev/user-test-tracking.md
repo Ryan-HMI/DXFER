@@ -1,5 +1,10 @@
 # User Test Tracking
 
+## Drop to open, 2026-12-23
+
+- DROP-OPEN-20261223: APP-VERIFIED locally with Chromium / PlaneGCS. A disk drop opened the 365-entity stencil. Drop, picker, invalid files, duplicate drop, dirty replacement, modal guard and narrow layout passed. User test pending.
+- AUTOMATED: dropOpen.browser.mjs, cleanupReview.browser.mjs, 2,143 JS/package checks and 85 focused .NET checks passed. Full .NET 3,853 passed; the same pre-existing SketchOrthogonalDistanceTests snapshot ellipse case failed.
+
 ## Cleanup review, 2026-12-23
 
 - REPAIR-GEOMETRY-20261222: USER-PASSED on Dev. Ryan cleaned the reported DXF in DXFER and reimported it into Onshape without errors. This confirms the repair/export round trip for that drawing, not every shape, performance, batch layer removal or machine output. No other drawings were changed.
