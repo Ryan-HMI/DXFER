@@ -1,10 +1,14 @@
 # User Test Tracking
 
+## Cleanup review, 2026-12-23
+
+- REPAIR-GEOMETRY-20261222: USER-PASSED on Dev. Ryan cleaned the reported DXF in DXFER and reimported it into Onshape without errors. This confirms the repair/export round trip for that drawing, not every shape, performance, batch layer removal or machine output. No other drawings were changed.
+
 ## Cleanup review, 2026-12-22
 
 - REPAIR-GEOMETRY-20261222: APP-VERIFIED locally in Chromium / PlaneGCS. Default 0.0001 in found three gaps and one tiny-span cubic on a 365-entity stencil. Switched Original/Preview, tested invalid and changed tolerances, a single repair, Undo/Redo and Apply 4. Download and reopen retained all entities including 147 splines. Independent DXF audit clean; 25 closed contours. No Onshape or machine acceptance claimed.
 - UNUSED-LAYERS-20261222: APP-VERIFIED locally. Select all / deselect one / Delete 46, Undo, Redo, Delete 1 left layer 0 and Visible. Cancel/Escape, keyboard focus return, desktop and 390px review layout checked. Synthetic browser replay covers used, locked and hidden layers.
-- AUTOMATED: 32 focused .NET tests, 2,139 JS tests and cleanupReview.browser.mjs passed. Full .NET 3,853 passed, one pre-existing SketchOrthogonalDistanceTests ellipse snapshot failure also on 3158acd. User retest pending for both tools. No automatic changes to existing files.
+- AUTOMATED: 32 focused .NET tests, 2,139 JS tests and cleanupReview.browser.mjs passed. Full .NET 3,853 passed, one pre-existing SketchOrthogonalDistanceTests ellipse snapshot failure also on 3158acd. Geometry retest recorded above; user retest pending for unused-layer removal. No automatic changes to existing files.
 
 ## Selection performance, 2026-12-22
 
