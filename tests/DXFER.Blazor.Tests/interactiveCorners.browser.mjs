@@ -10,6 +10,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1188, height: 761 }, extraHTTPHeaders: { 'X-DXFER-API-Key': process.env.DXFER_QA_API_KEY } });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
+  page.on('dialog', dialog => dialog.accept());
   await page.goto(url);
   await page.waitForFunction(() => document.querySelector('input[type=file]')?._blazorInputFileNextFileId !== undefined);
   const canvas = page.locator('canvas.drawing-canvas');
@@ -44,11 +45,24 @@ try {
     await page.getByRole('button', { name: 'Fit extents', exact: true }).click();
     await page.waitForTimeout(250);
   };
+  // The last explicit size is sticky. Check each untouched default in a fresh workbench.
+  for (const tool of ['Chamfer', 'Fillet']) {
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector('input[type=file]')?._blazorInputFileNextFileId !== undefined);
+    await load(twoLines, tool + '-default.dxf');
+    await page.getByRole('button', { name: tool, exact: true }).click();
+    await click(0, 0);
+    await page.waitForFunction(() => document.querySelector('canvas').dataset.cornerPreview === 'true');
+    await apply.click();
+    const initial = native(await download());
+    assert.equal(initial.dimensions.length, 1);
+    assert.equal(initial.dimensions[0].isDriving, false, 'untouched size is a measurement, not a lock');
+    await undo.click();
+  }
   for (const tool of ['Chamfer', 'Fillet']) for (const kind of ['lines', 'open', 'closed']) {
     await load(kind === 'closed' ? polyline : kind === 'open' ? openPolyline : twoLines, `${tool}-${kind}.dxf`);
     const original = native(await download());
-    await page.getByRole('button', { name: 'Hide operation inspector', exact: true }).click();
-    await page.waitForFunction(() => !document.querySelector('.dxfer-operation-inspector'));
+    assert.equal(await page.locator('.dxfer-operation-inspector').count(), 0);
     await page.getByRole('button', { name: tool, exact: true }).click();
     await page.waitForFunction(() => document.querySelector('.dxfer-operation-inspector'));
     assert.equal(await apply.isDisabled(), true);
@@ -91,12 +105,9 @@ try {
     await click(0, 0);
     await page.waitForFunction(() => document.querySelector('canvas').dataset.cornerPreview === 'true');
     if (kind === 'closed') {
-      await page.getByRole('button', {name: 'Hide operation inspector'}).click();
-      await page.waitForFunction(() => !document.querySelector('.dxfer-operation-inspector'));
-      await page.screenshot({path:`${output}/${tool}-collapsed.png`});
+      await input.fill('2');
+      await page.waitForFunction(() => document.querySelector('canvas').dataset.cornerPreview === 'true');
       await input.press('Enter');
-      await page.getByRole('button', {name: 'Show operation inspector'}).click();
-      await page.waitForFunction(() => document.querySelector('.dxfer-operation-inspector'));
     } else if (kind === 'open') {
       await canvas.focus();
       await page.keyboard.press('Enter');
@@ -108,6 +119,9 @@ try {
     const saved = await download(), changed = native(saved);
     await writeFile(`${output}/${tool}-${kind}.dxf`, saved);
     assert.notDeepEqual(changed.entities, original.entities);
+    assert.equal(changed.dimensions.length, 1);
+    assert.equal(changed.dimensions[0].isDriving, true, 'the explicitly keyed distance drives the next corner');
+    if (kind === 'closed') assert.ok(Math.abs(changed.dimensions[0].value - (tool === 'Fillet' ? 2 : Math.sqrt(8))) < 1e-7);
     await undo.click();
     assert.deepEqual(native(await download()).entities, original.entities);
     await page.getByRole('button', { name: 'Redo', exact: true }).click();
@@ -157,5 +171,5 @@ try {
   assert.deepEqual(errors, []);
   const build = await page.locator('.app-brand').getAttribute('title');
   if (process.env.DXFER_EXPECTED_REVISION) assert.ok(build.includes(process.env.DXFER_EXPECTED_REVISION));
-  console.log('PASS interactive Fillet/Chamfer: lines/open/closed polylines, key-in/held drag/release, invalid recovery, Cancel/Escape, Confirm/Enter exits (canvas/collapsed inspector), history, native reopen, 1188/1100 desktop. Build:', build);
+  console.log('PASS interactive Fillet/Chamfer: lines/open/closed polylines, key-in/held drag/release, invalid recovery, Cancel/Escape, Confirm/Enter exits (canvas/keyed size), history, native reopen, 1188/1100 desktop. Build:', build);
 } finally { await browser.close(); }

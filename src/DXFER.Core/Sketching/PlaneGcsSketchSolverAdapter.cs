@@ -28,13 +28,14 @@ public sealed class PlaneGcsSketchSolverAdapter : ISketchSolver
             var effective = new DrawingDocument(request.Document.Entities,
                 Merge(request.Document.Dimensions, request.Dimensions, d => d.Id),
                 Merge(request.Document.Constraints, request.Constraints, c => c.Id), request.Document.Metadata);
-            var fixedKeys = GetFixedKeys(request.FixedReferenceKeys, effective);
+            var fixedKeys = GetFixedKeys(drag is null
+                ? request.FixedReferenceKeys.Concat(AttachmentReferences(request))
+                : request.FixedReferenceKeys, effective);
             // Retain acquisition identities until validation, even when they normalize to an existing lock.
             var validationKeys = request.RawFixedReferenceKeys.Concat(fixedKeys).Distinct(StringComparer.Ordinal).ToArray();
             IReadOnlyList<SketchSolveInitialGuess> guesses = request.InitialGuesses;
-            // Seed new midpoint intent at equilibrium without adding locks to either outer.
-            if (drag is null && guesses.Count == 0 && SketchThreePointMidpoint.CreationGuess(request) is { } guess)
-                guesses = [guess];
+            if (drag is null && guesses.Count == 0)
+                guesses = CreationGuesses(request);
             if (!PlaneGcsValidation.ValidateInput(effective, validationKeys, guesses, drag, out var reason))
                 return Failure(request, drag, reason);
             var document = PlaneGcsDocumentMapper.Document(effective);
@@ -151,6 +152,51 @@ public sealed class PlaneGcsSketchSolverAdapter : ISketchSolver
         var originalIds = baseline.Select(id).ToHashSet(StringComparer.Ordinal);
         return baseline.Select(item => replacements.GetValueOrDefault(id(item), item))
             .Concat(updates.Where(item => !originalIds.Contains(id(item)))).ToArray();
+    }
+
+    // Start new relations at their natural placement rather than splitting the residual
+    // across every free parameter. These are solver seeds, never persisted locks.
+    private static IReadOnlyList<SketchSolveInitialGuess> CreationGuesses(SketchSolveRequest request)
+    {
+        if (request.Constraints.Count != 1 || request.Dimensions.Count != 0) return [];
+        var relation = request.Constraints[0];
+        if (relation.State == SketchConstraintState.Suppressed
+            || request.Document.Constraints.Any(c => c.Id == relation.Id)) return [];
+        if (relation.Kind == SketchConstraintKind.Tangent)
+            return SketchOffsetRelation.TangentCreationGuesses(request.Document, relation);
+        if (relation.Kind is SketchConstraintKind.Parallel or SketchConstraintKind.Perpendicular or SketchConstraintKind.Collinear)
+            return SketchLineIncidence.CreationGuesses(request.Document, relation);
+        var guess = relation.Kind switch
+        {
+            SketchConstraintKind.Midpoint => SketchThreePointMidpoint.CreationGuess(request),
+            SketchConstraintKind.PointOnCircle => SketchCircleIncidence.CreationGuess(request, relation),
+            _ => null
+        };
+        return guess is null ? [] : [guess];
+    }
+
+    // An instance is a reference for a new point attachment, not an invitation to solve the
+    // pattern backwards. These locks are local to this solve, never stored as Fix constraints.
+    private static IEnumerable<string> AttachmentReferences(SketchSolveRequest request)
+    {
+        var document = request.Document;
+        if (document.Metadata.Patterns.Count == 0 || request.Constraints.Count != 1) yield break;
+        var relation = request.Constraints[0];
+        if (relation.Kind is not (SketchConstraintKind.Coincident or SketchConstraintKind.Horizontal or SketchConstraintKind.Vertical)
+            || relation.State == SketchConstraintState.Suppressed || relation.ReferenceKeys.Count != 2
+            || document.Constraints.Any(c => c.Id == relation.Id)) yield break;
+
+        foreach (var key in relation.ReferenceKeys)
+        {
+            if (!SketchReference.TryParse(key, out var reference)) continue;
+            var owner = document.Metadata.Patterns.FirstOrDefault(p => p.Members.Any(m => m.EntityId == reference.EntityId));
+            if (owner is null) continue;
+            foreach (var source in owner.SourceEntityIds) yield return source;
+            if (owner.CenterPointId is { } center) yield return center;
+            if (owner.UDirectionReference is { } u) yield return u;
+            if (owner.VDirectionReference is { } v) yield return v;
+            yield return reference.EntityId;
+        }
     }
 
     private static string[] GetFixedKeys(IEnumerable<string> requestedKeys, DrawingDocument effective)

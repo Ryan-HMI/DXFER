@@ -108,12 +108,15 @@ try {
   };
   const pick = async (point, id, label, name) => {
     const p = await screen(point);
-    await page.mouse.move(p.x, p.y);
-    await page.waitForTimeout(180);
+    const prefix = `${id}|point|${label}|`;
+    let key;
+    await expect.poll(async () => {
+      await page.mouse.move(p.x + 24, p.y + 24);
+      await page.mouse.move(p.x, p.y, {steps: 2});
+      key = await canvas.getAttribute('data-hovered-id');
+      return key?.startsWith(prefix);
+    }, {timeout: 3000, message: `${name}: expected ${label} point, not whole entity`}).toBe(true);
     await capture(`${name}-${label}-hover`);
-    const key = await canvas.getAttribute('data-hovered-id');
-    assert.ok(key?.startsWith(`${id}|point|${label}|`),
-      `${name}: expected ${label} point, not whole entity; actual ${key}`);
     await page.mouse.click(p.x, p.y);
     await page.waitForTimeout(200);
     return key;
@@ -185,17 +188,12 @@ try {
       assert.deepEqual(saved.doc.constraints.filter(c => before.constraints.some(old => old.id === c.id)), before.constraints);
       if (fixed) {
         assert.deepEqual(saved.doc.entities, before.entities, 'Refusal cannot partially change geometry');
-        assert.ok(added.length <= 1, 'At most one failed axis intent');
-        for (const relation of added) {
-          assert.equal(relation.kind, kind);
-          assert.equal(relation.state, 'Unsatisfied');
-          assert.deepEqual([...relation.referenceKeys].sort(), expectedRefs);
-        }
-        if (added.length) await historyAndReopen(before, saved, name);
-        else {
-          await load(saved.text);
-          assert.deepEqual(content((await download(`${name}-reopened`)).doc), content(before));
-        }
+        assert.deepEqual(added, [], 'Refusal cannot add failed intent');
+        assert.deepEqual(saved.doc.solveEvidence, before.solveEvidence);
+        await expect(page.getByRole('button', {name: 'Undo', exact: true})).toBeDisabled();
+        await expect(page.getByRole('button', {name: 'Redo', exact: true})).toBeDisabled();
+        await load(saved.text);
+        assert.deepEqual(content((await download(`${name}-reopened`)).doc), content(before));
       } else {
         assert.equal(added.length, 1, 'Exactly one manual axis relation');
         const relation = added[0];

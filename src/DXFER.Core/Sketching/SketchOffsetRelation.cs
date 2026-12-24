@@ -10,6 +10,41 @@ public static class SketchOffsetRelation
     private const double Epsilon = 1e-7;
     private sealed record Witness(string SourceId, int Segment, double Side, Point2 Start, Point2 End, double Gap);
 
+    internal static IReadOnlyList<SketchSolveInitialGuess> TangentCreationGuesses(
+        DrawingDocument document, SketchConstraint tangent)
+    {
+        if (tangent.ReferenceKeys.Count != 2) return [];
+        var entities = document.Entities;
+        for (var i = 0; i < 2; i++)
+        {
+            if (!SketchReference.TryParse(tangent.ReferenceKeys[i], out var lineRef)
+                || !SketchGeometryEditor.TryGetLine(entities, lineRef, out _, out var line)
+                || !SketchGeometryEditor.TryGetLineDirection(line, out var ux, out var uy, out _)
+                || !SketchReference.TryParse(tangent.ReferenceKeys[1 - i], out var circleRef)
+                || !SketchGeometryEditor.TryGetEntity(entities, circleRef, out _, out var entity)
+                || entity is not CircleEntity circle) continue;
+
+            var family = new HashSet<string>(StringComparer.Ordinal) { circleRef.EntityId };
+            var neighbors = document.Constraints.Where(c => c.Kind == SketchConstraintKind.Offset
+                    && c.State == SketchConstraintState.Satisfied && c.ReferenceKeys.Count == 2)
+                .SelectMany(c => new[] { (c.ReferenceKeys[0], c.ReferenceKeys[1]), (c.ReferenceKeys[1], c.ReferenceKeys[0]) })
+                .ToLookup(pair => pair.Item1, pair => pair.Item2, StringComparer.Ordinal);
+            var queue = new Queue<string>(family);
+            while (queue.TryDequeue(out var current))
+                foreach (var next in neighbors[current])
+                    if (family.Add(next)) queue.Enqueue(next);
+            if (family.Count == 1) return [];
+            var locks = SketchFixedReferences.FromDocument(document);
+            if (family.Any(id => !locks.CanMoveCircleLikeCenter(new(id, SketchReferenceTarget.Entity)))) return [];
+
+            var distance = (circle.Center.Y - line.Start.Y) * ux - (circle.Center.X - line.Start.X) * uy;
+            var shift = (distance < 0 ? -circle.Radius : circle.Radius) - distance;
+            var target = new Point2(circle.Center.X - uy * shift, circle.Center.Y + ux * shift);
+            return family.Select(id => new SketchSolveInitialGuess(id + ":center", target)).ToArray();
+        }
+        return [];
+    }
+
     public static bool TryMeasure(IReadOnlyList<DrawingEntity> entities, IReadOnlyList<string> references,
         out double gap, out Point2 start, out Point2 end)
     {

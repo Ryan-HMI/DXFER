@@ -110,6 +110,16 @@ try {
     await expect(canvas).toHaveAttribute('data-selected-keys', `constraint:${id}`);
     await canvas.press('Delete'); await page.waitForTimeout(300);
   };
+  // Prior builds persisted failed proposals. Create that fixture independently
+  // of the new command, which must refuse without leaving a record.
+  const loadLegacyConflict = async (line, requested, label) => {
+    const prior = await download(label);
+    const old = structuredClone(prior.doc);
+    delete old.solveEvidence;
+    old.constraints.push({id: 'earlier-failure', kind: requested, referenceKeys: [line.id], state: 'Unsatisfied'});
+    await load(withNative(prior.text, old));
+    return (await download(label + '-reopened')).doc;
+  };
   const run = async (name, action) => {
     if (only && !only.includes(name)) return;
     try { await action(); results.push({name, passed: true}); console.log(`PASS ${name}`); }
@@ -131,7 +141,10 @@ try {
       await load(fixture(vertical)); const seed = (await download(`${tag}-recovery-seed`)).doc, line = lineOf(seed);
       await applyAxis(line, existing); const withBlocker = (await download(`${tag}-with-blocker`)).doc;
       assert.ok(withBlocker.constraints.some(c => c.kind === existing && c.state === 'Satisfied'));
-      await applyAxis(line, requested); const conflict = (await download(`${tag}-conflict`)).doc;
+      await applyAxis(line, requested);
+      assert.deepEqual((await download(`${tag}-refused`)).doc, withBlocker);
+      await history(seed, withBlocker, tag + '-blocker');
+      const conflict = await loadLegacyConflict(line, requested, tag + '-legacy-conflict');
       assert.deepEqual(conflict.entities, seed.entities, 'conflict must not collapse or move geometry');
       const blocker = conflict.constraints.find(c => c.kind === existing), failed = conflict.constraints.find(c => c.kind === requested);
       assert.ok(blocker && failed); assert.equal(blocker.state, 'Satisfied'); assert.equal(failed.state, 'Unsatisfied');
@@ -148,8 +161,8 @@ try {
     });
     await run(`${tag}-delete-failed`, async () => {
       await load(fixture(vertical)); const seed = (await download(`${tag}-negative-seed`)).doc, line = lineOf(seed);
-      await applyAxis(line, existing); await applyAxis(line, requested);
-      const before = (await download(`${tag}-negative-conflict`)).doc;
+      await applyAxis(line, existing);
+      const before = await loadLegacyConflict(line, requested, tag + '-negative-conflict');
       const failed = before.constraints.find(c => c.kind === requested), satisfied = before.constraints.find(c => c.kind === existing);
       assert.equal(failed?.state, 'Unsatisfied'); assert.equal(satisfied?.state, 'Satisfied');
       await deleteGlyph(failed.id); const after = await download(`${tag}-failed-deleted`);
@@ -165,12 +178,8 @@ try {
       else doc.dimensions.push({id: 'axis-distance', kind: vertical ? 'VerticalDistance' : 'HorizontalDistance', referenceKeys: [`${line.id}:start`, `${line.id}:end`], value: 10, anchor: {x: 3, y: 3}, isDriving: true});
       await load(withNative(saved.text, doc)); const before = (await download(`${tag}-${mode}-before`)).doc;
       await applyAxis(line, requested); const after = await download(`${tag}-${mode}-after`);
-      assert.deepEqual(after.doc.entities, before.entities); assert.deepEqual(after.doc.dimensions, before.dimensions);
-      assert.deepEqual(after.doc.constraints.filter(c => before.constraints.some(b => b.id === c.id)), before.constraints);
-      const added = after.doc.constraints.filter(c => !before.constraints.some(b => b.id === c.id));
-      assert.ok(added.every(c => c.kind === requested && c.state === 'Unsatisfied'));
-      if (added.length) await history(before, after.doc, `${tag}-${mode}`);
-      else await expect(page.getByRole('button', {name: 'Undo', exact: true})).toBeDisabled();
+      assert.deepEqual(after.doc, before);
+      await expect(page.getByRole('button', {name: 'Undo', exact: true})).toBeDisabled();
       await reopen(after, `${tag}-${mode}`);
     });
   }

@@ -22,7 +22,7 @@ public sealed class WorkbenchDrivingDimensionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task PlacementRetainsNativeRedundancyBeforeAnyValueEdit(bool circle)
+    public async Task RejectedPlacementIsAtomicAndPreviouslySavedRedundancyCanStillBeRepaired(bool circle)
     {
         using var services = new ServiceCollection().BuildServiceProvider();
         await using var renderer = new TestRenderer(services);
@@ -35,10 +35,17 @@ public sealed class WorkbenchDrivingDimensionTests
         await renderer.Dispatcher.InvokeAsync(() =>
         {
             Invoke(workbench, "PlaceSketchDimension", duplicate, "Placed dimension.");
-            var failed = Get<DrawingDocument>(workbench, "_document");
+            Get<DrawingDocument>(workbench, "_document").Should().BeSameAs(original);
+            Get<Stack<DrawingDocument>>(workbench, "_undoStack").Should().BeEmpty();
+            Get<Stack<DrawingDocument>>(workbench, "_redoStack").Should().BeEmpty();
+            Reopen(Get<DrawingDocument>(workbench, "_document")).Dimensions.Should().ContainSingle();
+            Get<string>(workbench, "_status").Should().Contain("redundant");
+
+            // Older DXFs may already contain the rejected proposal. Recovery remains an explicit edit.
+            var failed = new PlaneGcsSketchSolverAdapter(runtime).Solve(new(original, [], [duplicate])).Document;
+            Invoke(workbench, "ApplyDocumentChange", failed, "Opened old intent.");
             AssertRedundant(failed);
             failed.Entities.Should().Equal(original.Entities);
-            Get<string>(workbench, "_status").Should().Contain("redundant");
             AssertRedundant(Reopen(failed));
             Invoke(workbench, "OnSketchDimensionAnchorChanged", "duplicate", new CanvasPointDto(6, -4));
             AssertRedundant(Get<DrawingDocument>(workbench, "_document"));

@@ -1,12 +1,159 @@
+using DXFER.CadIO;
 using DXFER.Core.Documents;
 using DXFER.Core.Geometry;
+using DXFER.Core.Operations;
 using DXFER.Core.Sketching;
 using FluentAssertions;
 
 namespace DXFER.Core.Tests.Sketching;
 
+[Collection("PlaneGCS resource budget")]
 public sealed class PlaneGcsFixedIntentRuntimeTests
 {
+    [Theory]
+    [InlineData(SketchConstraintKind.Collinear, false)]
+    [InlineData(SketchConstraintKind.Parallel, true)]
+    [InlineData(SketchConstraintKind.Perpendicular, false)]
+    public void AnchoredEdgeNeverConsumesTheFreePeersLength(SketchConstraintKind kind, bool reverse)
+    {
+        using var runtime = CreateRuntime();
+        var anchor = kind == SketchConstraintKind.Collinear ? SketchConstraintKind.Fix : SketchConstraintKind.Vertical;
+        var document = new DrawingDocument([
+            new LineEntity(EntityId.Create("a"), new(0, 0), new(0, 5)),
+            new LineEntity(EntityId.Create("b"), new(4, 5), new(7, 1))],
+            [], [new("anchor", anchor, ["a"], SketchConstraintState.Satisfied)]);
+        string[] keys = reverse ? ["b", "a"] : ["a", "b"];
+        var result = new PlaneGcsSketchSolverAdapter(runtime).Solve(new(document, [new("relation", kind, keys)], []));
+
+        result.Status.Should().Be(SketchSolveStatus.Solved, string.Join(" ", result.Diagnostics));
+        result.Document.Entities[0].Should().Be(document.Entities[0]);
+        var line = (LineEntity)result.Document.Entities[1];
+        Math.Sqrt(Math.Pow(line.End.X - line.Start.X, 2) + Math.Pow(line.End.Y - line.Start.Y, 2)).Should().BeApproximately(5, 1e-9);
+        result.Document.Constraints.Should().OnlyContain(c => c.State == SketchConstraintState.Satisfied);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void CircleIncidenceAcquiresByTranslationNotResize(bool reverse, bool fixPoint)
+    {
+        using var runtime = CreateRuntime();
+        var document = new DrawingDocument([
+            new CircleEntity(EntityId.Create("moving"), new(8, 6), 1),
+            new CircleEntity(EntityId.Create("target"), new(0, 0), 5)],
+            [], fixPoint ? [new("fix", SketchConstraintKind.Fix, ["moving"], SketchConstraintState.Satisfied)] : []);
+        var keys = new[] { "moving:center", "target" };
+        if (reverse) Array.Reverse(keys);
+        var result = new PlaneGcsSketchSolverAdapter(runtime).Solve(new(document,
+            [new("touch", SketchConstraintKind.PointOnCircle, keys)], []));
+
+        result.Status.Should().Be(SketchSolveStatus.Solved, string.Join(" ", result.Diagnostics));
+        var circles = result.Document.Entities.Cast<CircleEntity>().ToArray();
+        circles[0].Center.Should().Be(fixPoint ? new Point2(8, 6) : new Point2(4, 3));
+        circles[1].Center.Should().Be(fixPoint ? new Point2(4, 3) : new Point2(0, 0));
+        circles[0].Radius.Should().Be(1);
+        circles[1].Radius.Should().Be(5);
+        result.Document.Constraints.Last().State.Should().Be(SketchConstraintState.Satisfied);
+    }
+
+    [Theory]
+    [InlineData("inner", false)]
+    [InlineData("outer", true)]
+    public void AcquiringTangentTranslatesTheOffsetFamilyWithoutResizing(string picked, bool reverse)
+    {
+        using var runtime = CreateRuntime();
+        var document = new DrawingDocument([new LineEntity(EntityId.Create("edge"), new(0, 0), new(30, 0)),
+            new CircleEntity(EntityId.Create("inner"), new(15, 10), 2)]);
+        SelectionOffsetService.TryOffset(document, ["inner"], new(18, 10), _ => EntityId.Create("outer"),
+            out var source, out _, out var reason, out _, out _, 1, retainIntent: true).Should().BeTrue(reason);
+        var keys = new[] { picked, "edge" };
+        if (reverse) Array.Reverse(keys);
+        var result = new PlaneGcsSketchSolverAdapter(runtime).Solve(new(source,
+            [new("tangent", SketchConstraintKind.Tangent, keys)], []));
+
+        result.Status.Should().Be(SketchSolveStatus.Solved, string.Join(" ", result.Diagnostics));
+        result.Document.Entities[0].Should().Be(source.Entities[0]);
+        foreach (var circle in result.Document.Entities.OfType<CircleEntity>())
+        {
+            circle.Center.Should().Be(new Point2(15, picked == "inner" ? 2 : 3));
+            circle.Radius.Should().Be(circle.Id.Value == "inner" ? 2 : 3);
+        }
+        result.Document.Constraints.Should().OnlyContain(c => c.State == SketchConstraintState.Satisfied);
+    }
+
+    [Theory]
+    [InlineData(PatternKind.Radial, SketchConstraintKind.Coincident, false)]
+    [InlineData(PatternKind.Radial, SketchConstraintKind.Coincident, true)]
+    [InlineData(PatternKind.Radial, SketchConstraintKind.Horizontal, false)]
+    [InlineData(PatternKind.Radial, SketchConstraintKind.Vertical, true)]
+    [InlineData(PatternKind.Rectangular, SketchConstraintKind.Coincident, true)]
+    [InlineData(PatternKind.Staggered, SketchConstraintKind.Coincident, false)]
+    public void NewMemberAttachmentMovesOnlyPeerAndStillFollowsSeed(PatternKind layout, SketchConstraintKind kind, bool reverse)
+    {
+        using var runtime = CreateRuntime();
+        var solver = new PlaneGcsSketchSolverAdapter(runtime);
+        var document = Pattern(layout);
+        var memberId = document.Metadata.Patterns.Single().Members[0].EntityId;
+        var center = document.Entities.OfType<CircleEntity>().Single(c => c.Id.Value == memberId).Center;
+        var keys = new[] { "peer", memberId + "|point|center|999|999" };
+        if (reverse) Array.Reverse(keys);
+        var relation = new SketchConstraint("attach", kind, keys);
+        var result = solver.Solve(new(document, [relation], []));
+
+        result.Status.Should().Be(SketchSolveStatus.Solved, string.Join(" ", result.Diagnostics));
+        result.Document.Entities.Where(e => e.Id.Value != "peer").Should().Equal(document.Entities.Where(e => e.Id.Value != "peer"));
+        result.Document.Metadata.Patterns.Should().BeEquivalentTo(document.Metadata.Patterns);
+        result.Document.Constraints.Should().ContainSingle(c => c.Id == "attach" && c.State == SketchConstraintState.Satisfied);
+        result.Document.Constraints.Should().NotContain(c => c.Kind == SketchConstraintKind.Fix);
+        var point = result.Document.Entities.OfType<PointEntity>().Single(p => p.Id.Value == "peer").Location;
+        point.X.Should().BeApproximately(kind == SketchConstraintKind.Horizontal ? 8 : center.X, 1e-7);
+        point.Y.Should().BeApproximately(kind == SketchConstraintKind.Vertical ? 15 : center.Y, 1e-7);
+
+        var reopened = DxfDocumentReader.Read(DxfDocumentWriter.Write(result.Document, new(IncludeNativeDocument: true)));
+        solver.TryApplyDrag(reopened, "seed|point|center|10|10", new(10, 10), new(11, 12), false,
+            out var moved, out var status).Should().BeTrue(status);
+        moved.Entities.OfType<CircleEntity>().Single(c => c.Id.Value == "seed").Center.Should().NotBe(new Point2(10, 10));
+        moved.Entities.OfType<CircleEntity>().Should().OnlyContain(c => Math.Abs(c.Radius - 1) < 1e-7);
+        SketchConstraintService.ValidateConstraint(moved, moved.Constraints.Single()).State.Should().Be(SketchConstraintState.Satisfied);
+        DrawingPatternService.TryValidate(moved, out var reason).Should().BeTrue(reason);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FixedPeerCannotPullAnInstanceOrItsMovableRadialCenter(bool reverse)
+    {
+        using var runtime = CreateRuntime();
+        var before = Pattern(PatternKind.Radial);
+        var document = new DrawingDocument(before.Entities, before.Dimensions,
+            [new("fix", SketchConstraintKind.Fix, ["peer"], SketchConstraintState.Satisfied)], before.Metadata);
+        var keys = new[] { "peer", document.Metadata.Patterns.Single().Members[0].EntityId + ":center" };
+        if (reverse) Array.Reverse(keys);
+        var result = new PlaneGcsSketchSolverAdapter(runtime).Solve(new(document,
+            [new("attach", SketchConstraintKind.Coincident, keys)], []));
+
+        result.Status.Should().Be(SketchSolveStatus.Failed);
+        result.Document.Entities.Should().Equal(document.Entities);
+        result.Document.Metadata.Patterns.Should().BeEquivalentTo(document.Metadata.Patterns);
+        result.Diagnostics.Should().NotBeEmpty();
+    }
+
+    private static DrawingDocument Pattern(PatternKind kind)
+    {
+        var document = new DrawingDocument([new CircleEntity(EntityId.Create("seed"), new(10, 10), 1),
+            new PointEntity(EntityId.Create("peer"), new(8, 15)),
+            new PointEntity(EntityId.Create("pivot"), new(5, 10), IsConstruction: true)]);
+        DrawingPatternService.TryCreate(document, new PatternDefinition
+        {
+            Id = "pattern", Kind = kind, SourceEntityIds = ["seed"], Count = 6, Center = new(5, 10),
+            CenterPointId = kind == PatternKind.Radial ? "pivot" : null,
+            Rows = 2, Columns = 3, XPitch = 4, YPitch = 5
+        }, out var result, out var reason).Should().BeTrue(reason);
+        return result;
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

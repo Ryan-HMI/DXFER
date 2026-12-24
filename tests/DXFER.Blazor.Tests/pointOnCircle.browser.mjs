@@ -203,13 +203,12 @@ try {
       }
       if (mode === 'fixed') {
         assert.deepEqual(saved.doc.entities, baseline.doc.entities, 'Failed command cannot partially alter geometry');
-        assert.ok(added.length <= 1, 'At most one failed relation');
-        assert.ok(added.every(c => c.state === 'Unsatisfied'), 'Explicit failed intent or safe refusal');
-        if (added.length) await historyAndReopen(baseline.doc, saved, name);
-        else {
-          await load(saved.text);
-          assert.deepEqual(content((await download(`${name}-reopened`)).doc), content(baseline.doc));
-        }
+        assert.deepEqual(added, [], 'Refusal cannot add failed intent');
+        assert.deepEqual(saved.doc.solveEvidence, baseline.doc.solveEvidence);
+        await expect(page.getByRole('button', {name: 'Undo', exact: true})).toBeDisabled();
+        await expect(page.getByRole('button', {name: 'Redo', exact: true})).toBeDisabled();
+        await load(saved.text);
+        assert.deepEqual(content((await download(`${name}-reopened`)).doc), content(baseline.doc));
       } else {
         assert.equal(added.length, 1, 'One relation must be created');
         const relation = added[0];

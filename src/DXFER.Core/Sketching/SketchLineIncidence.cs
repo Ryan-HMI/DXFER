@@ -5,6 +5,34 @@ namespace DXFER.Core.Sketching;
 
 internal static class SketchLineIncidence
 {
+    internal static IReadOnlyList<SketchSolveInitialGuess> CreationGuesses(DrawingDocument document, SketchConstraint relation)
+    {
+        if (!References(relation, out var a, out var b) || a.EntityId == b.EntityId) return [];
+        var locks = SketchFixedReferences.FromDocument(document);
+        bool Anchored(SketchReference reference) => locks.IsWholeEntityFixed(reference)
+            || document.Constraints.Any(c => c.State == SketchConstraintState.Satisfied
+                && c.Kind is SketchConstraintKind.Horizontal or SketchConstraintKind.Vertical
+                && c.ReferenceKeys.Count == 1 && c.ReferenceKeys[0] == reference.ToString());
+
+        // With one anchored edge, rotate the free peer about its midpoint. Don't seed
+        // both-free sketches or assume moving one segment can reshape its parent.
+        if (Anchored(a) == Anchored(b)) return [];
+        var (anchor, peer) = Anchored(a) ? (a, b) : (b, a);
+        if (peer.SegmentIndex.HasValue || !locks.CanMoveWholeLine(peer)
+            || !SketchGeometryEditor.TryGetLine(document.Entities, anchor, out _, out var edge)
+            || !SketchGeometryEditor.TryGetLine(document.Entities, peer, out _, out var line)
+            || !SketchGeometryEditor.TryGetLineDirection(edge, out var x, out var y, out _)
+            || !SketchGeometryEditor.TryGetLineDirection(line, out var dx, out var dy, out var length)) return [];
+        if (relation.Kind == SketchConstraintKind.Perpendicular) (x, y) = (-y, x);
+        if (x * dx + y * dy < 0) (x, y) = (-x, -y);
+        var middle = new Point2((line.Start.X + line.End.X) / 2, (line.Start.Y + line.End.Y) / 2);
+        if (relation.Kind == SketchConstraintKind.Collinear && !Project(middle, edge, out middle)) return [];
+        return [
+            new(peer.EntityId + ":start", new(middle.X - x * length / 2, middle.Y - y * length / 2)),
+            new(peer.EntityId + ":end", new(middle.X + x * length / 2, middle.Y + y * length / 2))
+        ];
+    }
+
     public static bool IsSatisfied(IReadOnlyList<DrawingEntity> entities, SketchConstraint constraint)
     {
         if (!References(constraint, out var first, out var second)) return false;

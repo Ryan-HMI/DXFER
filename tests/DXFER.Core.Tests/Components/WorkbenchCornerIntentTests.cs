@@ -43,9 +43,9 @@ public sealed class WorkbenchCornerIntentTests
             accepted.Entities.OfType<PolygonEntity>().Single().SideCount.Should().Be(unavailable ? 5 : 6);
             accepted.Entities.Single(e => e.Id.Value == "peer").Should().Be(original.Entities[1]);
             accepted.Dimensions.Single(d => d.Id == "radius").Should().Be(original.Dimensions[1]);
-            accepted.Dimensions.Single(d => d.Id == "count").Value.Should().Be(6);
+            accepted.Dimensions.Single(d => d.Id == "count").Value.Should().Be(unavailable ? 5 : 6);
             accepted.Constraints.Should().BeEquivalentTo(original.Constraints);
-            Get<Stack<DrawingDocument>>(workbench, "_undoStack").Should().ContainSingle();
+            Get<Stack<DrawingDocument>>(workbench, "_undoStack").Should().HaveCount(unavailable ? 0 : 1);
             if (unavailable) Get<string>(workbench, "_solveFailureStatus").Should().Contain("unavailable");
             Invoke(workbench, "UndoLastDocumentChange");
             Get<DrawingDocument>(workbench, "_document").Should().BeSameAs(original);
@@ -335,7 +335,7 @@ public sealed class WorkbenchCornerIntentTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task UnavailablePlaneGcsRetainsExplicitConstraintAndDimensionEdits(bool dimensionEdit)
+    public async Task UnavailablePlaneGcsRejectsCommandsWithoutChangingIntentOrHistory(bool dimensionEdit)
     {
         using var services = new ServiceCollection().BuildServiceProvider();
         await using var renderer = new TestRenderer(services);
@@ -356,30 +356,19 @@ public sealed class WorkbenchCornerIntentTests
             }
 
             runtime.CallCount.Should().Be(1);
-            var retained = Get<DrawingDocument>(workbench, "_document");
-            retained.Entities.Should().BeEquivalentTo(original.Entities);
-            if (dimensionEdit)
-            {
-                retained.Dimensions.Single(d => d.Id == "length").Value.Should().Be(99);
-                SketchDimensionSolverService.GetDimensionState(retained, retained.Dimensions.Single())
-                    .Should().Be(SketchConstraintState.Unsatisfied);
-            }
-            else
-                retained.Constraints.Should().ContainSingle(c =>
-                    c.Kind == SketchConstraintKind.Vertical && c.State == SketchConstraintState.Unsatisfied);
+            Get<DrawingDocument>(workbench, "_document").Should().BeSameAs(original);
             Get<string>(workbench, "_status").Should().Contain("PlaneGCS runtime is unavailable")
                 .And.Contain("Geometry unchanged");
             Get<string>(workbench, "_solveFailureStatus").Should().Be(Get<string>(workbench, "_status"));
-            Get<Stack<DrawingDocument>>(workbench, "_undoStack").Should().ContainSingle();
-            Invoke(workbench, "UndoLastDocumentChange");
-            Get<DrawingDocument>(workbench, "_document").Should().BeSameAs(original);
+            Get<Stack<DrawingDocument>>(workbench, "_undoStack").Should().BeEmpty();
+            Get<Stack<DrawingDocument>>(workbench, "_redoStack").Should().BeEmpty();
         });
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task PlaneGcsFailedIntentRemainsEditableWithoutAcceptingFailedGeometry(bool dimensionEdit)
+    public async Task PlaneGcsFailedCandidatePreservesSavedGeometryIntentAndRedoBranch(bool dimensionEdit)
     {
         using var services = new ServiceCollection().BuildServiceProvider();
         await using var renderer = new TestRenderer(services);
@@ -387,6 +376,9 @@ public sealed class WorkbenchCornerIntentTests
         renderer.Attach(workbench);
         var original = Document("reference");
         Set(workbench, "_document", original);
+        Set(workbench, "_savedDocument", original);
+        var redo = Document("driving");
+        Get<Stack<DrawingDocument>>(workbench, "_redoStack").Push(redo);
         var dimensions = dimensionEdit
             ? new[] { new SketchDimension("length", SketchDimensionKind.LinearDistance,
                 new[] { "h:start", "h:end" }, 99, new(5, -2), isDriving: true) }
@@ -406,17 +398,15 @@ public sealed class WorkbenchCornerIntentTests
         await renderer.Dispatcher.InvokeAsync(() =>
         {
             Invoke(workbench, "ApplySketchSolveResult", result, "Should not report success.");
-            var retained = Get<DrawingDocument>(workbench, "_document");
-            retained.Entities.Should().BeEquivalentTo(original.Entities);
-            retained.Metadata.Should().BeSameAs(original.Metadata);
-            retained.Dimensions.Should().BeEquivalentTo(dimensions);
-            retained.Constraints.Should().BeEquivalentTo(constraints);
+            Get<DrawingDocument>(workbench, "_document").Should().BeSameAs(original);
+            typeof(DrawingWorkbench).GetProperty("HasUnsavedChanges", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .GetValue(workbench).Should().Be(false);
             Get<string>(workbench, "_status").Should().Contain("PlaneGCS rejected")
                 .And.Contain("Geometry unchanged").And.NotContain("Should not report success");
             Get<string>(workbench, "_solveFailureStatus").Should().Be(Get<string>(workbench, "_status"));
-            Get<Stack<DrawingDocument>>(workbench, "_undoStack").Should().ContainSingle();
-            Invoke(workbench, "UndoLastDocumentChange");
-            Get<DrawingDocument>(workbench, "_document").Should().BeSameAs(original);
+            Get<Stack<DrawingDocument>>(workbench, "_undoStack").Should().BeEmpty();
+            Invoke(workbench, "RedoLastDocumentChange");
+            Get<DrawingDocument>(workbench, "_document").Should().BeSameAs(redo);
         });
     }
 

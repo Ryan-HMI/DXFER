@@ -1,5 +1,19 @@
 # User Test Tracking
 
+## Sketch and file replay, 2026-12-24 UTC
+
+- Ryan follow-up on 44fcdf3 (02adb666c78691d5afea33af), STENCIL-SELECTION-20261222 USER-PASSED for pointer tracking both directions, pan/zoom, enclosure and repair. 365 supported on Visible, not a verified selection count. One spline and three joins applied at 0.0001 in; clean rescan. Ryan reported clean Onshape reimport. No Sync or equipment action.
+- COPY-PASTE-20261224 (02adb666c78691d5afea33af) USER-REPORTED missing for imported edge and native line. CANVAS-FOCUS-20261224 (cbadeca21567cdec05b36500) USER-REPORTED full viewport border on Shift+Tab.
+- SKETCH-REFUSAL, INSTANCE-ATTACH, ANCHORED-LINE, CURVE-ATTACH and CORNER-INTENT: AUTOMATED-PASSED on private local PlaneGCS candidate based on 44fcdf3; shared retest separate. 3,871 .NET, 2,143 JS tests. Browser checks: 4 Vertical, 12 PointOnCircle and center controls, 13 generated peer/drag controls, 5 linked Tangents, duplicate driving and mode transitions, 10 axis recovery, 6 parallel/perpendicular, 8 collinearity/incidence, large-step, context and corner commands. No new history/failed relation on refusal. Native legacy red intent remains removable; no file migration.
+- Fillet/Chamfer: fresh defaults produce Driven measurements; keyed distances persist as Driving, including a remembered input after Cancel. Reopened 14 x 8 rectangles, dragged the opposite edge up 1 in, checked real geometry: keyed R1 and chamfer diagonal sqrt(2) held. Untouched Driven sizes also held in this particular drag; not a reproduction of the reported drift. Changes to corner topology on linked Offset source and output were both refused, unchanged. Message identifies Offset.
+
+- Ryan on DXFer Dev 44fcdf3, Slack delivery 49c3873af9af6ce12911f1dc. Disposable local files only. No Sync save-back or machine output.
+- SKETCH-REFUSAL-20261224: USER-FAILED. Fixed Vertical, PointOnCircle and offset Tangent left red state with Undo/Redo. Duplicate Driving length also left red intent. Driven-to-Driving refusal itself passed (no new Undo observed before reopen).
+- INSTANCE-ATTACH-20261224: USER-FAILED. Radial family shifted for free Point and expanded/rotated for Fixed Point. No reopen claim. Rectangular 3x2 seed midpoint drag, protected member, Undo/Redo, reopen passed independently.
+- CORNER-INTENT-20261224: USER-PARTIAL. Offset, construction and layer menu persisted. Fresh Fillet and Chamfer worked but Driven sizes varied after moving the opposite edge. Offset contour corner refusal needs diagnosis.
+- Vertical success in both workflows and linked follow, history and DXF reopen passed. Guide start Auto on for Line and Midpoint Line passed; Auto off for Midpoint Line passed. Exact straight-polyline source not verified.
+- DROP-OPEN-20261223 and UNUSED-LAYERS-20261222: USER-PASSED. Dirty Cancel/Confirm, unsupported and multiple drops, repair-modal guard; selective removal, Cancel, protections and Undo/Redo. STENCIL-SELECTION-20261222 still pending (365-entity stencil not located in that browser).
+
 ## Midpoint constraint, 2026-12-23
 
 - THREE-POINT-MIDPOINT-20261019: USER-PASSED. Ryan reported that the DXFER Midpoint constraint looks like it works OK. This is a scoped user check, not a claim that every pick order, dimensioned sketch, snap or alignment case was replayed. No drawing changes or data repair required.

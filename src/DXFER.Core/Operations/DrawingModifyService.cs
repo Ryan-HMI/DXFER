@@ -1905,6 +1905,11 @@ public static class DrawingModifyService
     public static bool CanModifySelectedCorner(DrawingDocument document, IEnumerable<string> selectionKeys) =>
         TryResolveSelectedCornerEdges(document, selectionKeys, out _, out _);
 
+    public static bool SelectedCornerHasLinkedOffset(DrawingDocument document, IEnumerable<string> selectionKeys) =>
+        TryResolveSelectedCornerEdges(document, selectionKeys, out var edges, out _)
+        && document.Constraints.Any(c => c.Kind == SketchConstraintKind.Offset && c.State != SketchConstraintState.Suppressed
+            && edges.Any(edge => c.ReferenceKeys.Contains(edge.Reference.EntityId)));
+
     private static bool TryResolveSelectedCornerEdges(
         DrawingDocument document,
         IEnumerable<string> selectionKeys,

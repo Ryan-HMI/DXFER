@@ -90,7 +90,7 @@ try {
   await expect(canvas).toHaveAttribute('data-solver-engine', 'PlaneGCS');
   // Assert the normal served module contains the hook; no loader, route interception or injected solver.
   const served = await page.request.get(`${url}/_content/DXFER.Blazor/planeGcsSolver.js`);
-  assert.ok((await served.text()).includes('const solveNative = solveNativeWithFallback;'));
+  assert.ok((await served.text()).includes('import { solveNativeWithFallback as solveNative } from "./planeGcsSolveStrategy.js";'));
   const command = name => page.getByRole('button', {name, exact: true});
   const tool = async name => { await command(name).click(); };
   const menu = async name => { await tool('Open application menu'); await command('File').hover(); await tool(name); };
@@ -122,9 +122,11 @@ try {
   const edit = async (id, value, refusal = false) => {
     const input = dimension(id); await input.dblclick(); await input.press('ControlOrMeta+A');
     await input.pressSequentially(String(value), {delay: 70}); await expect(input).toHaveValue(String(value));
-    await input.press('Enter'); await canvas.press('Escape');
-    if (refusal) await expect(input).toHaveClass(/unsatisfied/);
-    else { await expect(input).toHaveAttribute('data-dimension-value', String(value)); await expect(input).not.toHaveClass(/unsatisfied/); }
+    await input.press('Enter');
+    if (refusal) await expect(page.getByRole('status')).toContainText('Geometry unchanged');
+    else await expect(input).toHaveAttribute('data-dimension-value', String(value));
+    await expect(input).not.toHaveClass(/unsatisfied/);
+    await canvas.press('Escape');
   };
   const history = async (before, after, name) => {
     await tool('Undo'); assert.deepEqual(content((await download(`${name}-undo`)).doc), content(before));
@@ -187,13 +189,14 @@ try {
     assert.ok(before.doc.constraints.some(c => c.kind === 'Fix' && c.referenceKeys.includes(id === 'width' ? 'slot2' : 'right')));
     await edit(id, id === 'width' ? 10 : 180, true); const refused = await download(`${name}-fixed-refused`);
     assert.deepEqual(refused.doc.entities, before.doc.entities, 'failed edit preserves every entity exactly');
-    assert.ok(refused.doc.solveEvidence?.intents.some(i => i.state === 'Unsatisfied'), 'retained failed intent remains visible');
+    assert.deepEqual(content(refused.doc), content(before.doc));
+    assert.deepEqual(refused.doc.solveEvidence, before.doc.solveEvidence);
     await page.screenshot({path: `${output}/${name}-fixed-refused.png`});
-    await history(before.doc, refused.doc, `${name}-fixed`);
+    await history(seed.doc, before.doc, `${name}-fixed`);
     await load(`${name}-fixed-reopened`, refused.text);
     const reopened = await download(`${name}-fixed-reopened`);
     assert.deepEqual(reopened.doc.entities, before.doc.entities);
-    await expect(dimension(id)).toHaveClass(/unsatisfied/); record(`${name}-fixed-refusal`);
+    await expect(dimension(id)).not.toHaveClass(/unsatisfied/); record(`${name}-fixed-refusal`);
   }
   assert.deepEqual(results.errors, []); results.passed = true;
 } catch (error) {

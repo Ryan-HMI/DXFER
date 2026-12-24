@@ -166,7 +166,7 @@ public sealed class WorkbenchDocumentLifecycleTests
     }
 
     [Fact]
-    public void FailedSolveShowsFailureAndPreservesIntentThroughUndoRedo()
+    public void FailedSolveReportsWithoutCommittingAndPreviouslySavedIntentSurvivesHistory()
     {
         var workbench = Create();
         var original = new DrawingDocument(new DrawingEntity[]
@@ -186,7 +186,10 @@ public sealed class WorkbenchDocumentLifecycleTests
         Set(workbench, "_activeTool", WorkbenchTool.Vertical);
         typeof(DrawingWorkbench).GetProperty("CommandPromptText", Private)!.GetValue(workbench)!
             .ToString().Should().Contain("could not be satisfied", "the modal tool prompt must not hide solve errors");
-        Get<DrawingDocument>(workbench, "_document").Entities.Should().Equal(original.Entities);
+        Get<DrawingDocument>(workbench, "_document").Should().BeSameAs(original);
+        Get<Stack<DrawingDocument>>(workbench, "_undoStack").Should().BeEmpty();
+        Get<Stack<DrawingDocument>>(workbench, "_redoStack").Should().BeEmpty();
+        Invoke(workbench, "ApplyDocumentChange", result.Document, "Recovered previous intent.");
         Invoke(workbench, "UndoLastDocumentChange");
         Get<DrawingDocument>(workbench, "_document").Should().BeSameAs(original);
         Get<string?>(workbench, "_solveFailureStatus").Should().BeNull();
@@ -239,6 +242,9 @@ public sealed class WorkbenchDocumentLifecycleTests
         Set(workbench, "_document", original);
         Invoke(workbench, "ApplySketchSolveResult", result, "Added dimension.");
         Get<string>(workbench, "_solveFailureStatus").Should().Contain(message).And.Contain("Geometry unchanged");
+        Get<DrawingDocument>(workbench, "_document").Should().BeSameAs(original);
+        Get<Stack<DrawingDocument>>(workbench, "_undoStack").Should().BeEmpty();
+        Invoke(workbench, "ApplyDocumentChange", result.Document, "Recovered previous intent.");
         Invoke(workbench, "UndoLastDocumentChange");
         Get<string?>(workbench, "_solveFailureStatus").Should().BeNull();
         Invoke(workbench, "RedoLastDocumentChange");

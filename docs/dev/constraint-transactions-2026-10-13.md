@@ -1,5 +1,12 @@
 # Constraint transactions
 
+**2026-12-24 update:** The workbench no longer commits a failed manual
+constraint or dimension proposal. It reports the failure outside the drawing
+and leaves the current document, dirty state and Undo/Redo stacks untouched.
+The solver may return failed intent for diagnostics. Previously saved red
+intent remains inspectable and removable, not silently rewritten. The notes
+below record the earlier policy and its original tests.
+
 Ryan requested coherent persistent constraints, explicit overconstraint failure,
 and an existing-tool verification pass. CypNest annotation integration is owned
 by a separate HMI-Sync worker; Flux owns independent browser/tool verification.

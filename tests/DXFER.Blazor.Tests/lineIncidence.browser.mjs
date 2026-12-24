@@ -54,11 +54,18 @@ try {
     const text = await download(name), applied = native(text);
     const relation = applied.constraints.find(c => c.kind === (lines ? 'Collinear' : 'PointOnLine'));
     await page.screenshot({path: `${output}/${name}-picked.png`});
+    if (conflict) {
+      assert.deepEqual(applied, before);
+      await expect(page.getByRole('button', {name: 'Undo', exact: true})).toBeDisabled();
+      await expect(page.getByRole('button', {name: 'Redo', exact: true})).toBeDisabled();
+      await load(text); assert.deepEqual(native(await download()).constraints, before.constraints);
+      console.log('PASS', name, 'atomic refusal');
+      continue;
+    }
     assert.ok(relation, JSON.stringify(applied.constraints));
-    assert.equal(relation.state, conflict ? 'Unsatisfied' : 'Satisfied');
+    assert.equal(relation.state, 'Satisfied');
     assert.deepEqual(applied.entities[0], before.entities[0]);
-    if (conflict) assert.deepEqual(applied.entities, before.entities);
-    else if (lines) {
+    if (lines) {
       near(applied.entities[1].start.y, 0); near(applied.entities[1].end.y, 0);
       near(applied.entities[1].end.x - applied.entities[1].start.x, 5);
       assert.ok(applied.entities[1].start.x > 10);
@@ -66,22 +73,20 @@ try {
     await tool('Undo'); assert.deepEqual(native(await download()).entities, before.entities);
     await tool('Redo'); assert.deepEqual(native(await download()).constraints, applied.constraints);
     await load(text); assert.deepEqual(native(await download()).constraints, applied.constraints);
-    if (!conflict) {
-      const p = lines ? {x: 12.7, y: 0} : {x: 15, y: 0};
-      const a = await screen(p), b = await screen({x: p.x + 1, y: 1});
-      await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, {steps: 15});
-      await page.screenshot({path: `${output}/${name}-held.png`});
-      await page.mouse.up(); await page.waitForTimeout(250);
-      const dragged = native(await download(`${name}-dragged`));
-      assert.deepEqual(dragged.entities[0], before.entities[0]);
-      assert.ok(dragged.constraints.every(c => c.state === 'Satisfied'));
-      if (lines) {near(dragged.entities[1].start.x, applied.entities[1].start.x + 1); near(dragged.entities[1].start.y, 0);}
-      else {near(dragged.entities[1].location.x, 16); near(dragged.entities[1].location.y, 0);}
-      await tool('Undo'); assert.deepEqual(native(await download()).entities, applied.entities);
-      await tool('Redo'); assert.deepEqual(native(await download()).entities, dragged.entities);
-    }
+    const p = lines ? {x: 12.7, y: 0} : {x: 15, y: 0};
+    const a = await screen(p), b = await screen({x: p.x + 1, y: 1});
+    await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, {steps: 15});
+    await page.screenshot({path: `${output}/${name}-held.png`});
+    await page.mouse.up(); await page.waitForTimeout(250);
+    const dragged = native(await download(`${name}-dragged`));
+    assert.deepEqual(dragged.entities[0], before.entities[0]);
+    assert.ok(dragged.constraints.every(c => c.state === 'Satisfied'));
+    if (lines) {near(dragged.entities[1].start.x, applied.entities[1].start.x + 1); near(dragged.entities[1].start.y, 0);}
+    else {near(dragged.entities[1].location.x, 16); near(dragged.entities[1].location.y, 0);}
+    await tool('Undo'); assert.deepEqual(native(await download()).entities, applied.entities);
+    await tool('Redo'); assert.deepEqual(native(await download()).entities, dragged.entities);
     await page.screenshot({path: `${output}/${name}.png`});
-    console.log(`PASS ${name}: canvas picks, persistent relation, geometry, history/reopen${conflict ? ', unchanged conflicting geometry' : ', projected drag after reopen'}`);
+    console.log(`PASS ${name}: canvas picks, persistent relation, geometry, history/reopen, projected drag after reopen`);
   }
   assert.deepEqual(errors, []);
 } finally {await browser.close();}

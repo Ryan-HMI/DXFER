@@ -9,6 +9,21 @@ internal static class SketchCircleIncidence
         TryGetPair(entities, constraint, out _, out var point, out _, out var circle)
         && Math.Abs(SketchGeometryEditor.Distance(point, circle.Center) - circle.Radius) <= SketchGeometryEditor.Tolerance;
 
+    internal static SketchSolveInitialGuess? CreationGuess(SketchSolveRequest request, SketchConstraint constraint)
+    {
+        if (!TryGetPair(request.Entities, constraint, out var pointRef, out var point, out var circleRef, out var circle))
+            return null;
+        var locks = SketchFixedReferences.FromDocument(request.Document);
+        var distance = SketchGeometryEditor.Distance(point, circle.Center);
+        var dx = distance <= SketchGeometryEditor.Tolerance ? 1 : (point.X - circle.Center.X) / distance;
+        var dy = distance <= SketchGeometryEditor.Tolerance ? 0 : (point.Y - circle.Center.Y) / distance;
+        if (locks.CanMovePoint(pointRef))
+            return new(pointRef.ToString(), new(circle.Center.X + dx * circle.Radius, circle.Center.Y + dy * circle.Radius));
+        if (locks.CanMoveCircleLikeCenter(circleRef))
+            return new(circleRef.EntityId + ":center", new(point.X - dx * circle.Radius, point.Y - dy * circle.Radius));
+        return null;
+    }
+
     public static bool Apply(DrawingEntity[] entities, SketchFixedReferences fixedReferences,
         SketchConstraint constraint, IReadOnlyList<DrawingEntity>? original = null)
     {

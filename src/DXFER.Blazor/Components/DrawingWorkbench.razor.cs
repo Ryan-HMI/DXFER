@@ -1724,7 +1724,9 @@ public partial class DrawingWorkbench : IDisposable, IAsyncDisposable
 
         if (!applied)
         {
-            _status = $"{FormatCommandName(commandId)} not applied. Check straight-edge selection, size, and existing constraints. Geometry unchanged.";
+            _status = DrawingModifyService.SelectedCornerHasLinkedOffset(_document, selectedKeys)
+                ? $"{FormatCommandName(commandId)} not applied. This corner belongs to a linked Offset contour. Geometry unchanged."
+                : $"{FormatCommandName(commandId)} not applied. Check straight-edge selection, size, and existing constraints. Geometry unchanged.";
             _ = InvokeAsync(StateHasChanged);
             return false;
         }
@@ -2229,8 +2231,9 @@ public partial class DrawingWorkbench : IDisposable, IAsyncDisposable
             new[] { constraint },
             Array.Empty<SketchDimension>());
         ApplySketchSolveResult(result, status);
-        if (IsPlaneGcsEnabled && _solveFailureStatus is not null)
+        if (_solveFailureStatus is not null)
         {
+            _ = InvokeAsync(StateHasChanged);
             return true;
         }
         if (keepModal && TryGetConstraintTool(kind, out var tool))
@@ -2522,26 +2525,17 @@ public partial class DrawingWorkbench : IDisposable, IAsyncDisposable
 
     private void ApplySketchSolveResult(SketchSolveResult result, string successStatus)
     {
-        if (IsPlaneGcsEnabled && !SolveSucceeded(result))
+        if (!SolveSucceeded(result))
         {
-            if (ReferenceEquals(_document, result.Document))
-            {
-                ReportSolveFailure(result);
-                return;
-            }
-            // Failed constraint/dimension intent remains editable, never the failed geometry.
-            var failedIntent = new DrawingDocument(_document.Entities, result.Document.Dimensions,
-                result.Document.Constraints, _document.Metadata, result.Document.SolveEvidence);
-            var reason = $"{(result.Diagnostics.Count > 0 ? string.Join(" ", result.Diagnostics) : SketchSolveDiagnostics.DescribeFailure(result.AffectedDiagnostics))} Geometry unchanged.";
-            if (ApplyDocumentChange(failedIntent, reason))
-                ReportSolveFailure(reason);
+            // The solver can return a diagnostic proposal, not an edit to the user's document.
+            var reason = IsPlaneGcsEnabled && result.Diagnostics.Count > 0
+                ? string.Join(" ", result.Diagnostics)
+                : SketchSolveDiagnostics.DescribeFailure(result.AffectedDiagnostics, retained: false);
+            _status = _solveFailureStatus = $"Edit refused. Geometry unchanged. {reason}";
             return;
         }
-        var status = SolveSucceeded(result)
-            ? successStatus
-            : $"{SketchSolveDiagnostics.DescribeFailure(result.AffectedDiagnostics)} Geometry unchanged.";
-        if (ApplyDocumentChange(result.Document, status))
-            _solveFailureStatus = SolveSucceeded(result) ? null : status;
+
+        ApplyDocumentChange(result.Document, successStatus);
     }
 
     private bool ApplyDocumentChange(DrawingDocument nextDocument, string status) => ApplyDocumentChangeCore(nextDocument, status, false);

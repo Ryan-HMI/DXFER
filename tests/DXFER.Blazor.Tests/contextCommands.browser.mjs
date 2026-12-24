@@ -56,6 +56,17 @@ try {
  await expect(canvas).toHaveAttribute('data-active-tool','offset');
  await click({x:5,y:-1});await expect(canvas).toHaveAttribute('data-entity-count','5');await canvas.press('Escape');
  const offset=await download('context-offset');assert.equal(offset.doc.entities.at(-1).kind,'polyline');assert.equal(offset.doc.constraints.at(-1).kind,'Offset');
+ await tool('Fit extents');
+ for(const name of ['Fillet','Chamfer']) {
+   for(const point of [{x:0,y:6},{x:-1,y:7}]) {
+     await tool(name);
+     await click(point);
+     await expect(page.locator('.dxfer-command-bar')).toContainText('linked Offset contour');
+     await expect(page.getByRole('button',{name:'Confirm',exact:true})).toBeDisabled();
+     await tool('Cancel');
+     assert.deepEqual((await download(name+'-linked-'+point.x)).doc,offset.doc);
+   }
+ }
  await tool('Undo');await expect(canvas).toHaveAttribute('data-entity-count','4');
  await canvas.press('Escape');await click({x:0,y:6},'right');
  await expect(context.getByRole('button',{name:'Chamfer',exact:true})).toBeVisible();

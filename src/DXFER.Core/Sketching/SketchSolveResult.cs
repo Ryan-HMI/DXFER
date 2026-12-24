@@ -69,18 +69,21 @@ public sealed class SketchSolveDiagnostic
 
 public static class SketchSolveDiagnostics
 {
-    public static string DescribeFailure(IReadOnlyList<SketchSolveDiagnostic> diagnostics)
+    public static string DescribeFailure(IReadOnlyList<SketchSolveDiagnostic> diagnostics, bool retained = true)
     {
         if (diagnostics.Count > 0 && diagnostics.All(d => d.Reason == SketchSolveDiagnosticReason.RedundantDrivingDimension))
         {
-            return "Redundant driving dimension: this value already follows from existing constraints. Remove the duplicate driving dimension.";
+            return "Redundant driving dimension: this value already follows from existing constraints."
+                + (retained ? " Remove the duplicate driving dimension." : "");
         }
         if (diagnostics.Count > 0 && diagnostics.All(d => d.Reason != SketchSolveDiagnosticReason.Unresolved)
             && diagnostics.Any(d => d.Reason == SketchSolveDiagnosticReason.ConflictingDrivingDimension))
         {
-            return "Driving dimension conflicts with existing constraints. Change or remove the conflicting dimension.";
+            return "Driving dimension conflicts with existing constraints."
+                + (retained ? " Change or remove the conflicting dimension." : "");
         }
-        return "Constraints could not be satisfied by the supported solver. Resolve the highlighted unsatisfied constraints or dimensions.";
+        return "Constraints could not be satisfied by the supported solver."
+            + (retained ? " Resolve the highlighted unsatisfied constraints or dimensions." : "");
     }
 
     public static IReadOnlyList<SketchSolveDiagnostic> FromDocument(DrawingDocument document) =>

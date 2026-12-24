@@ -68,16 +68,16 @@ try {
     await load(true); const original = native(await download()); await tool('Parallel');
     const picks = [[[0, 1.7], 'a'], [[4.9, 5], 'b']];
     for (const [point, id] of reverse ? picks.reverse() : picks) await pick(point, id);
+    await expect(page.getByRole('status')).toContainText('Geometry unchanged');
     await canvas.focus(); await page.keyboard.press('Escape');
-    await expect(page.locator('.dxfer-operation-feedback')).toContainText('Geometry unchanged');
     const text = await download(`conflict-${reverse}`), failed = native(text);
     assert.deepEqual(failed.entities, original.entities);
-    assert.equal(failed.constraints.filter(c => c.state === 'Unsatisfied').length, 1);
-    assert.equal(failed.constraints.find(c => c.kind === 'Parallel').state, 'Unsatisfied');
-    await tool('Undo'); assert.deepEqual(native(await download()).constraints, original.constraints);
-    await tool('Redo'); assert.deepEqual(native(await download()).constraints, failed.constraints);
+    assert.deepEqual(failed.constraints, original.constraints);
+    assert.deepEqual(failed.solveEvidence, original.solveEvidence);
+    await expect(page.getByRole('button', {name: 'Undo', exact: true})).toBeDisabled();
+    await expect(page.getByRole('button', {name: 'Redo', exact: true})).toBeDisabled();
     await load(true, text); assert.deepEqual(native(await download()).constraints, failed.constraints);
-    console.log(`PASS conflicting axes reverse=${reverse}, stable failed intent/history/reopen`);
+    console.log(`PASS conflicting axes reverse=${reverse}, atomic refusal/history/reopen`);
   }
   assert.deepEqual(errors, []);
 } finally { await browser.close(); }

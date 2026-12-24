@@ -28,20 +28,21 @@ const semanticRef = key => {
   const match = /^(.+)\|point\|(center|point)\|[^|]+\|[^|]+$/.exec(key);
   return match ? `${match[1]}${match[2] === 'center' ? ':center' : ''}` : key;
 };
+const instances = peerKind => peerKind === 'point' ? 6 : 4;
 const assertPattern = doc => {
   assert.equal(doc.metadata.patterns?.length, 1);
   const pattern = doc.metadata.patterns[0];
   assert.equal(pattern.kind, 'Radial');
-  assert.equal(pattern.count, 4);
+  assert.equal(pattern.count, instances(doc.entities.some(e => e.kind === 'point') ? 'point' : 'circle'));
   assert.equal(pattern.fullCircle, true);
   assert.equal(pattern.sourceEntityIds.length, 1);
-  assert.equal(pattern.members.length, 3);
-  assert.equal(doc.entities.length, 5);
+  assert.equal(pattern.members.length, pattern.count - 1);
+  assert.equal(doc.entities.length, pattern.count + 1);
   const source = doc.entities.find(e => e.id === pattern.sourceEntityIds[0]);
   for (const member of pattern.members) {
     assert.equal(member.sourceEntityId, source.id);
     const copy = doc.entities.find(e => e.id === member.entityId);
-    const angle = member.column * Math.PI / 2;
+    const angle = member.column * 2 * Math.PI / pattern.count;
     const dx = source.center.x - pattern.center.x, dy = source.center.y - pattern.center.y;
     near(copy.center.x, pattern.center.x + dx * Math.cos(angle) - dy * Math.sin(angle), 'Pattern member X');
     near(copy.center.y, pattern.center.y + dx * Math.sin(angle) + dy * Math.cos(angle), 'Pattern member Y');
@@ -145,7 +146,7 @@ try {
     await context.getByRole('button', {name: 'Pattern', exact: true}).click();
     await expect(editor).toBeVisible();
     await editor.getByLabel('Pattern layout', {exact: true}).selectOption('Radial');
-    for (const [label, value] of [['Pattern instances', '4'], ['Pattern center X', '5'], ['Pattern center Y', '10']]) {
+    for (const [label, value] of [['Pattern instances', String(instances(peerKind))], ['Pattern center X', '5'], ['Pattern center Y', '10']]) {
       await editor.getByLabel(label, {exact: true}).fill(value);
       await page.waitForTimeout(150);
     }
@@ -153,7 +154,7 @@ try {
     await expect(editor.getByRole('button', {name: 'Confirm', exact: true})).toBeEnabled();
     await editor.getByRole('button', {name: 'Confirm', exact: true}).click();
     await expect(editor).toBeHidden();
-    await expect(canvas).toHaveAttribute('data-entity-count', '5');
+    await expect(canvas).toHaveAttribute('data-entity-count', String(instances(peerKind) + 1));
     await canvas.press('Escape');
     await fit();
     const created = await download(`${peerKind}-actual-radial-pattern`);
@@ -174,13 +175,15 @@ try {
       name: `${peerKind}-${workflow}-${memberFirst ? 'member-first' : 'peer-first'}`});
   for (const memberFirst of [true, false]) cases.push({peerKind: 'circle', workflow: 'preselect', memberFirst,
     mode: 'fixed', name: `fixed-external-${memberFirst ? 'member-first' : 'peer-first'}`});
+  for (const memberFirst of [true, false]) cases.push({peerKind: 'point', workflow: 'preselect', memberFirst,
+    mode: 'fixed', name: `fixed-point-${memberFirst ? 'member-first' : 'peer-first'}`});
   cases.push({peerKind: 'circle', mode: 'direct', name: 'direct-generated-drag-refused'});
   for (const {name, peerKind, workflow, memberFirst, mode = 'free'} of cases) {
       if (only && !only.includes(name)) continue;
       let phase = 'create-pattern';
       try {
         const original = await seed(peerKind);
-        await load(original.text, 5);
+        await load(original.text, instances(peerKind) + 1);
         let before = (await download(`${name}-before`)).doc;
         const {pattern, source, member} = assertPattern(before);
         const family = new Set([source.id, ...pattern.members.map(m => m.entityId)]);
@@ -251,15 +254,10 @@ try {
         if (mode === 'fixed') {
           assert.deepEqual(applied.doc.entities, before.entities, 'Fixed external conflict cannot move peers or solve the pattern backwards');
           assert.deepEqual(applied.doc.constraints.filter(c => before.constraints.some(old => old.id === c.id)), before.constraints);
-          assert.ok(added.length <= 1, 'Safe refusal or one retained failed intent');
-          for (const constraint of added) {
-            assert.equal(constraint.kind, 'Coincident');
-            assert.equal(constraint.state, 'Unsatisfied');
-            assert.deepEqual(constraint.referenceKeys.map(semanticRef).sort(), [`${member.id}:center`, `${peer.id}:center`].sort());
-          }
-          if (added.length) await history(before, applied.doc, name);
-          else await history(beforeFix, before, `${name}-no-extra-history-entry`);
-          await load(applied.text, 5);
+          assert.deepEqual(added, [], 'Refusal cannot create an unsatisfied Coincident');
+          assert.deepEqual(applied.doc.solveEvidence, before.solveEvidence);
+          await history(beforeFix, before, `${name}-no-extra-history-entry`);
+          await load(applied.text, instances(peerKind) + 1);
           assert.deepEqual(content((await download(`${name}-reopened`)).doc), content(applied.doc));
           results.push({name, passed: true});
           console.log(`PASS ${name}: actual Fix, immutable pattern, guarded refusal, history/reopen`);
@@ -278,7 +276,7 @@ try {
         assertPattern(applied.doc);
         phase = 'history-reopen';
         await history(before, applied.doc, name);
-        await load(applied.text, 5);
+        await load(applied.text, instances(peerKind) + 1);
         assert.deepEqual(content((await download(`${name}-reopened`)).doc), content(applied.doc));
         phase = 'source-edit';
         await hoverPoint(source, `${name}-source`);
@@ -304,7 +302,7 @@ try {
         if (name === 'circle-preselect-member-first') {
           phase = 'regenerated-history-reopen-reedit';
           await history(applied.doc, edited.doc, `${name}-source-edit`);
-          await load(edited.text, 5);
+          await load(edited.text, instances(peerKind) + 1);
           assert.deepEqual(content((await download(`${name}-regenerated-reopened`)).doc), content(edited.doc));
           await hoverPoint(updated.source, `${name}-source-again`);
           const nextDestination = {x: updated.source.center.x + 0.35, y: updated.source.center.y + 0.2};

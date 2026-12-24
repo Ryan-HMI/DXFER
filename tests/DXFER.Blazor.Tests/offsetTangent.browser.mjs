@@ -48,7 +48,27 @@ try {
         await field.fill('1'); await field.press('Enter'); await expect(canvas).toHaveAttribute('data-entity-count', String(count));
         await canvas.press('Escape');
     };
-    for (const derivedEdge of [false, true]) for (const reverse of [false, true]) {
+    await load(fixture, 5);
+    if (await canvas.getAttribute('data-origin-axes') === 'true') await tool('Origin axes');
+    await click(16.6, 11.2); await offset(18, 10, 6);
+    await tool('Fix'); await click(16.6, 11.2); await canvas.press('Escape');
+    const oneFix = await download('one-fix');
+    await tool('Fix'); await click(24, 0); await canvas.press('Escape');
+    const bothFixed = await download('both-fixed');
+    assert.equal(bothFixed.doc.constraints.filter(c => c.kind === 'Fix').length, 2);
+    assert.ok(bothFixed.doc.constraints.some(c => c.kind === 'Offset'));
+    await tool('Tangent'); await click(17.4, 11.8); await click(24, 0);
+    await expect(page.getByRole('status')).toContainText('Geometry unchanged');
+    await page.screenshot({path: `${output}/tangent-conflict.png`});
+    await canvas.press('Escape');
+    const refused = await download('fixed-tangent-refused');
+    assert.deepEqual(refused.doc, bothFixed.doc);
+    await tool('Undo'); assert.deepEqual((await download('undo-last-fix')).doc, oneFix.doc);
+    await tool('Redo'); assert.deepEqual((await download('redo-last-fix')).doc, bothFixed.doc);
+    await load(refused.text, 6);
+    assert.deepEqual((await download('reopened-refusal')).doc.constraints, bothFixed.doc.constraints);
+    console.log('PASS fixed offset Tangent refused without a new relation or history');
+    for (const derivedEdge of process.env.DXFER_QA_CONFLICT_ONLY ? [] : [false, true]) for (const reverse of [false, true]) {
         if (process.env.DXFER_QA_DERIVED_ONLY && !derivedEdge) continue;
         const tag = `${derivedEdge ? 'offset-edge' : 'source-edge'}-${reverse ? 'reverse' : 'forward'}`;
         await load(fixture, 5);
