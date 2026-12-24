@@ -60,9 +60,23 @@
     outline: none;
 }
 
-.drawing-canvas:focus-visible:not([data-programmatic-focus="true"]) {
-    outline: 2px solid var(--dx-accent, #66d9ff);
-    outline-offset: -2px;
+.drawing-canvas-frame:has(> .drawing-canvas:focus-visible:not([data-programmatic-focus="true"]))::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 32px;
+    height: 3px;
+    background: var(--canvas-focus-color, var(--dx-accent, #66d9ff));
+    pointer-events: none;
+}
+
+@media (forced-colors: active) {
+    .drawing-canvas-frame::after {
+        forced-color-adjust: none;
+        --canvas-focus-color: Highlight;
+    }
 }
 
 .drawing-dimension-overlay {

@@ -20,7 +20,10 @@ try {
   const canvas = page.locator('canvas.drawing-canvas');
   const snapshot = () => canvas.evaluate(c => {
     const style = getComputedStyle(c), active = document.activeElement, rect = c.getBoundingClientRect();
+    const cue = getComputedStyle(c.parentElement, '::after');
     return {focused:active === c, active:{tag:active?.tagName, label:active?.getAttribute('aria-label'), dimensionKey:active?.dataset?.dimensionKey},
+      cue:cue.content !== 'none' && cue.content !== 'normal'
+        ? {width:parseFloat(cue.width),height:parseFloat(cue.height),events:cue.pointerEvents} : null,
       programmatic:c.dataset.programmaticFocus ?? null, focusVisible:c.matches(':focus-visible'),
       outline:{style:style.outlineStyle, width:style.outlineWidth, color:style.outlineColor, offset:style.outlineOffset},
       view:{scale:+c.dataset.scale,x:+c.dataset.offsetX,y:+c.dataset.offsetY,width:rect.width,height:rect.height},
@@ -37,6 +40,7 @@ try {
     await expect(canvas).toBeFocused(); await page.waitForTimeout(250);
     const state = await record(name);
     assert.equal(hasOutline(state),false,'programmatic return must not draw a canvas focus ring');
+    assert.equal(state.cue,null);
     assert.equal(state.programmatic,'true','application focus return carries its explicit marker');
     return state;
   };
@@ -64,11 +68,26 @@ try {
     const state = await record(name);
     assert.equal(state.programmatic,null,'blur clears the programmatic-focus marker before native re-entry');
     assert.equal(state.focusVisible,true,'native Tab entry matches focus-visible');
-    assert.equal(hasOutline(state),true,'native keyboard navigation retains a visible focus indicator');
+    assert.equal(hasOutline(state),false,'no full viewport ring on forward Tab');
+    assert.deepEqual(state.cue,{width:32,height:3,events:'none'});
     return state;
   };
 
   await expect(canvas).toHaveAttribute('data-entity-count','0');
+  await canvas.click();
+  const clicked = await record('canvas-click');
+  assert.equal(hasOutline(clicked),false);
+  await page.keyboard.press('Tab');
+  await expect(canvas).not.toBeFocused();
+  const next = await record('next-control');
+  assert.equal(next.cue,null);
+  assert.equal(await page.evaluate(() => document.activeElement.matches(':focus-visible')),true);
+  await page.keyboard.press('Shift+Tab');
+  await expect(canvas).toBeFocused();
+  const reverse = await record('shift-tab-canvas');
+  sameCamera(clicked, reverse);
+  assert.equal(hasOutline(reverse),false,'no full viewport ring on reverse Tab');
+  assert.deepEqual(reverse.cue,{width:32,height:3,events:'none'});
   await tool('Two-point rectangle');
   await page.mouse.click(350,450); await page.mouse.move(600,650,{steps:5});
   const width=page.locator('input[data-dimension-key="width"]'), height=page.locator('input[data-dimension-key="height"]');
