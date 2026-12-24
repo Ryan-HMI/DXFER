@@ -11,6 +11,29 @@ namespace DXFER.Core.Tests.Sketching;
 public sealed class PlaneGcsFixedIntentRuntimeTests
 {
     [Theory]
+    [InlineData(SketchConstraintKind.Horizontal, false)]
+    [InlineData(SketchConstraintKind.Horizontal, true)]
+    [InlineData(SketchConstraintKind.Vertical, false)]
+    [InlineData(SketchConstraintKind.Vertical, true)]
+    public void AxisToMidpointMovesOnlyFreeCircleCenter(SketchConstraintKind kind, bool reverse)
+    {
+        using var runtime = CreateRuntime();
+        var horizontal = kind == SketchConstraintKind.Horizontal;
+        var line = new LineEntity(EntityId.Create("line-100"), new(0, 0), horizontal ? new(0, 10) : new(10, 0));
+        var circle = new CircleEntity(EntityId.Create("circle-200"), horizontal ? new(5, 4) : new(4, 5), 1);
+        var doc = new DrawingDocument([line, circle], [], [new("source-origin", SketchConstraintKind.Coincident,
+            ["line-100:start", "$origin:center"], SketchConstraintState.Satisfied)]);
+        string[] refs = reverse ? ["circle-200:center", "line-100:mid"] : ["line-100:mid", "circle-200:center"];
+        var result = new PlaneGcsSketchSolverAdapter(runtime).Solve(new(doc, [new("axis", kind, refs)], []));
+        result.Status.Should().Be(SketchSolveStatus.Solved, string.Join(" ", result.Diagnostics));
+        result.Document.Entities[0].Should().Be(line);
+        var moved = (CircleEntity)result.Document.Entities[1];
+        moved.Center.Should().Be(new Point2(5, 5));
+        moved.Radius.Should().Be(circle.Radius);
+        result.Document.Constraints.Should().HaveCount(2).And.OnlyContain(c => c.State == SketchConstraintState.Satisfied);
+    }
+
+    [Theory]
     [InlineData(SketchConstraintKind.Collinear, false)]
     [InlineData(SketchConstraintKind.Parallel, true)]
     [InlineData(SketchConstraintKind.Perpendicular, false)]

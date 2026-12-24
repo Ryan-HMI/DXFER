@@ -169,10 +169,32 @@ public sealed class PlaneGcsSketchSolverAdapter : ISketchSolver
         var guess = relation.Kind switch
         {
             SketchConstraintKind.Midpoint => SketchThreePointMidpoint.CreationGuess(request),
+            SketchConstraintKind.Horizontal or SketchConstraintKind.Vertical => MidpointAxisGuess(request, relation),
             SketchConstraintKind.PointOnCircle => SketchCircleIncidence.CreationGuess(request, relation),
             _ => null
         };
         return guess is null ? [] : [guess];
+    }
+
+    private static SketchSolveInitialGuess? MidpointAxisGuess(SketchSolveRequest request, SketchConstraint relation)
+    {
+        if (relation.ReferenceKeys.Count != 2) return null;
+        for (var i = 0; i < 2; i++)
+        {
+            var key = relation.ReferenceKeys[1 - i];
+            if (!SketchReference.TryParse(relation.ReferenceKeys[i], out var mid)
+                || mid.Target != SketchReferenceTarget.Midpoint
+                || !SketchGeometryEditor.TryGetPoint(request.Entities, mid, out var anchor)
+                || !SketchReference.TryParse(key, out var peer)
+                || !SketchGeometryEditor.TryGetEntity(request.Entities, peer, out _, out var owner)
+                || owner is not (CircleEntity or PointEntity)
+                || !SketchGeometryEditor.TryGetPoint(request.Entities, peer, out var point)
+                || !SketchFixedReferences.FromDocument(request.Document).CanMovePoint(peer)
+                || DrawingPatternService.IsGeneratedMember(request.Document, peer.EntityId)) continue;
+            return new(key, relation.Kind == SketchConstraintKind.Horizontal
+                ? new Point2(point.X, anchor.Y) : new Point2(anchor.X, point.Y));
+        }
+        return null;
     }
 
     // An instance is a reference for a new point attachment, not an invitation to solve the
