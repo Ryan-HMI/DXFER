@@ -9,7 +9,7 @@ namespace DXFER.Blazor.Components;
 
 public partial class DrawingCanvas : IAsyncDisposable
 {
-    internal const string CanvasModulePath = "./_content/DXFER.Blazor/drawingCanvas.js?v=20261222-repair-review";
+    internal const string CanvasModulePath = "./_content/DXFER.Blazor/drawingCanvas.js?v=20261224-clipboard";
 
     private ElementReference _canvas;
     private ElementReference _dimensionOverlay;
@@ -196,6 +196,17 @@ public partial class DrawingCanvas : IAsyncDisposable
 
     [Parameter]
     public WorkbenchTool? ActiveTool { get; set; }
+
+    [Parameter] public DrawingDocument? PasteGeometry { get; set; }
+    [Parameter] public int PasteTicket { get; set; }
+    [Parameter] public Func<int, double, double, Task<bool>>? PasteRequested { get; set; }
+
+    [JSInvokable]
+    public Task<bool> OnPasteRequested(int ticket, double dx, double dy) =>
+        PasteRequested?.Invoke(ticket, dx, dy) ?? Task.FromResult(false);
+
+    public ValueTask SetPasteAnchorAsync(int index) =>
+        _canvasInstance?.InvokeVoidAsync("setPasteAnchor", index) ?? ValueTask.CompletedTask;
 
     [Parameter]
     public GrainDirection GrainDirection { get; set; } = GrainDirection.None;
@@ -781,7 +792,10 @@ public partial class DrawingCanvas : IAsyncDisposable
             return;
         }
 
-        await _canvasInstance.InvokeVoidAsync("setActiveTool", ActiveTool?.ToString() ?? "select");
+        if (ActiveTool == WorkbenchTool.Paste && PasteGeometry is not null)
+            await _canvasInstance.InvokeVoidAsync("setActiveTool", "paste", CanvasDocumentDto.FromDocument(PasteGeometry), PasteTicket);
+        else
+            await _canvasInstance.InvokeVoidAsync("setActiveTool", ActiveTool?.ToString() ?? "select");
         _renderedActiveTool = ActiveTool;
     }
 

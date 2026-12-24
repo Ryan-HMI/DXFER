@@ -6,7 +6,7 @@ public partial class DrawingWorkbench
 {
     private void OnToolFeedbackRequested(string message)
     {
-        if (_activeTool != WorkbenchTool.Slot) return;
+        if (_activeTool is not (WorkbenchTool.Slot or WorkbenchTool.Paste)) return;
         _status = message;
         _ = InvokeAsync(StateHasChanged);
     }

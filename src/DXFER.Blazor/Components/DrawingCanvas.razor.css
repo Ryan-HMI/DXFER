@@ -88,6 +88,11 @@
 
 .drawing-pattern-overlay { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
 
+.drawing-canvas[data-active-tool="paste"] ~ .drawing-dimension-overlay ::deep *,
+.drawing-canvas[data-active-tool="paste"] ~ .drawing-pattern-overlay ::deep * {
+    pointer-events: none !important;
+}
+
 /* Let the movable card sit above palettes without raising geometry handles. */
 .drawing-pattern-overlay:has([data-pattern-card]) { z-index: auto; }
 .drawing-pattern-overlay ::deep [data-pattern-anchor] { z-index: 5; }

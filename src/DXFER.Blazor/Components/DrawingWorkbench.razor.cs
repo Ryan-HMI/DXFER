@@ -29,7 +29,7 @@ public partial class DrawingWorkbench : IDisposable, IAsyncDisposable
     [Parameter]
     public bool EnableSyncIntegration { get; set; } = true;
 
-    private const string HotkeyModulePath = "./_content/DXFER.Blazor/workbenchHotkeys.js?v=20261019-context-dimensions";
+    private const string HotkeyModulePath = "./_content/DXFER.Blazor/workbenchHotkeys.js?v=20261224-clipboard";
     private const string DownloadModulePath = "./_content/DXFER.Blazor/downloadFile.js?v=20260504-save";
     private const string SyncWindowModulePath = "./_content/DXFER.Blazor/syncWindow.js?v=20261013-document-lifecycle";
     private const long MaxDxfFileSize = 25 * 1024 * 1024;
@@ -130,6 +130,12 @@ public partial class DrawingWorkbench : IDisposable, IAsyncDisposable
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         PublishDocumentState();
+        if (_activeTool != WorkbenchTool.Paste) _pasteTarget = null;
+        if (_pendingPastedIds is { } pasted && _canvas is not null)
+        {
+            _pendingPastedIds = null;
+            await _canvas.SelectEntitiesAsync(pasted);
+        }
         if (_pendingPatternCenterPick is { } pick && _canvas is not null)
         {
             _pendingPatternCenterPick = null;
@@ -416,6 +422,8 @@ public partial class DrawingWorkbench : IDisposable, IAsyncDisposable
         }, "Edit"),
         new WorkbenchToolGroup("Transform", new[]
         {
+            Command(WorkbenchCommandId.Copy, null, CadIconName.Copy, "Copy", !CanUseClipboard || !HasSelection || _activeTool == WorkbenchTool.Paste),
+            Command(WorkbenchCommandId.Paste, WorkbenchTool.Paste, CadIconName.Paste, "Paste", !CanUseClipboard || _clipboard is null),
             Command(WorkbenchCommandId.Translate, WorkbenchTool.Translate, CadIconName.Move, "Translate", !CanModifySelectedGeometry),
             Command(WorkbenchCommandId.Rotate, WorkbenchTool.Rotate, CadIconName.Rotate, "Rotate", !CanModifySelectedGeometry),
             Command(WorkbenchCommandId.Scale, WorkbenchTool.Scale, CadIconName.Scale, "Scale", !CanModifySelectedGeometry),
@@ -530,6 +538,7 @@ public partial class DrawingWorkbench : IDisposable, IAsyncDisposable
         WorkbenchTool.Offset => "Offset",
         WorkbenchTool.Fillet => "Fillet",
         WorkbenchTool.Chamfer => "Chamfer",
+        WorkbenchTool.Paste => "Paste",
         WorkbenchTool.Translate => "Translate",
         WorkbenchTool.Rotate => "Rotate",
         WorkbenchTool.Scale => "Scale",
@@ -589,7 +598,7 @@ public partial class DrawingWorkbench : IDisposable, IAsyncDisposable
         WorkbenchTool.PowerTrim => _status,
         WorkbenchTool.SplitAtPoint => _status,
         WorkbenchTool.AddSplinePoint => "Add spline point: select one fit-point spline, then click the spline where the new fit point belongs. Esc: cancel.",
-        WorkbenchTool.Offset => _status,
+        WorkbenchTool.Offset or WorkbenchTool.Paste => _status,
         WorkbenchTool.Fillet or WorkbenchTool.Chamfer => _status,
         WorkbenchTool.Translate => "Translate: select whole geometry, click from point, then to point. Esc: cancel.",
         WorkbenchTool.Rotate => "Rotate: select whole geometry, click center, reference point, then target point. Esc: cancel.",
@@ -850,6 +859,14 @@ public partial class DrawingWorkbench : IDisposable, IAsyncDisposable
         _duplicateCleanupStatus = null;
         switch (commandId)
         {
+            case WorkbenchCommandId.Copy:
+                if (_copyInProgress is not null) break;
+                try { await (_copyInProgress = CopySelectionAsync()); }
+                finally { _copyInProgress = null; }
+                break;
+            case WorkbenchCommandId.Paste:
+                await BeginPasteAsync();
+                break;
             case WorkbenchCommandId.NewBlankDocument:
                 if (await ConfirmDocumentReplacementAsync()) NewBlankDocument();
                 break;
@@ -1394,7 +1411,7 @@ public partial class DrawingWorkbench : IDisposable, IAsyncDisposable
 
     private void UndoLastDocumentChange()
     {
-        if (PatternEditing) { OnToolCanceled(); return; }
+        if (PatternEditing || _activeTool == WorkbenchTool.Paste) { OnToolCanceled(); return; }
         if (!_undoStack.TryPop(out var previousDocument))
         {
             return;
@@ -1409,7 +1426,7 @@ public partial class DrawingWorkbench : IDisposable, IAsyncDisposable
 
     private void RedoLastDocumentChange()
     {
-        if (PatternEditing) { OnToolCanceled(); return; }
+        if (PatternEditing || _activeTool == WorkbenchTool.Paste) { OnToolCanceled(); return; }
         if (!_redoStack.TryPop(out var nextDocument))
         {
             return;

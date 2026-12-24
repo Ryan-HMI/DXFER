@@ -169,7 +169,7 @@ public static class DrawingPrepService
             && referencedEntityIds.All(transformedEntityIds.Contains);
     }
 
-    private static string GetReferenceEntityId(string referenceKey)
+    internal static string GetReferenceEntityId(string referenceKey)
     {
         if (SketchReference.TryParseCanvasPointCoordinates(referenceKey, out var canvasEntityId, out _, out _))
         {

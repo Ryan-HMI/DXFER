@@ -77,5 +77,7 @@ public enum WorkbenchCommandId
     GrainFromVector,
     RemoveDuplicates,
     ToolHotkeys,
-    RepairGeometry
+    RepairGeometry,
+    Copy,
+    Paste
 }

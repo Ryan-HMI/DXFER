@@ -30,6 +30,9 @@
                        ShowToolbar="false"
                        DocumentFitToken="_documentFitToken"
                        ActiveTool="_activeTool"
+                       PasteGeometry="@_clipboard?.Geometry"
+                       PasteTicket="_pasteTicket"
+                       PasteRequested="PasteAtAsync"
                        Measurement="ViewportMeasurement"
                        MeasurementUnits="@DocumentUnitsText"
                        ShowOriginAxes="_showOriginAxes"
@@ -60,6 +63,26 @@
                        SketchDimensionPlacementRequested="OnSketchDimensionPlacementRequested"
                        GeometryDragRequested="OnGeometryDragRequested"
                        DeleteSelectionRequested="DeleteSelectedGeometry" />
+        @if (_activeTool == WorkbenchTool.Paste)
+        {
+            <div class="dxfer-paste-widget" role="group" aria-label="Paste anchor">
+                <div class="dxfer-anchor-grid">
+                    @for (var index = 0; index < AnchorLabels.Length; index++)
+                    {
+                        var slot = index;
+                        <button type="button" title="@AnchorLabels[slot]" aria-label="@(AnchorLabels[slot] + " anchor")"
+                                aria-pressed="@(_anchorIndex == slot ? "true" : "false")"
+                                @onclick="() => ChoosePasteAnchor(slot)"></button>
+                    }
+                </div>
+                <div class="dxfer-anchor-actions">
+                    <strong>Anchor</strong>
+                    <CadIconButton Icon="CadIconName.PickAnchor" Label="Pick anchor on preview"
+                                   Pressed="@(_anchorIndex == 9)" OnClick="() => ChoosePasteAnchor(9)" />
+                    <CadIconButton Icon="CadIconName.Close" Label="Cancel paste" OnClick="OnToolCanceled" />
+                </div>
+            </div>
+        }
     </main>
 
     @if (_contextOpen)
@@ -269,6 +292,13 @@
             </div>
         }
         <div class="dxfer-command-chips" aria-label="Live measurement readout">
+            @if (HasSelection && _activeTool is null)
+            {
+                <div class="dxfer-live-readout-item" aria-label="@($"Selected: {_selectedEntityIds.Count}")">
+                    <span class="dxfer-live-readout-label">Selected</span>
+                    <span class="dxfer-live-readout-value">@_selectedEntityIds.Count</span>
+                </div>
+            }
             @if (HasDocument)
             {
                 <div class="dxfer-live-readout-item" title="@CurrentCutLength.CutLengthReviewReason"

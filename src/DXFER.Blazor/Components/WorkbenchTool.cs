@@ -51,5 +51,6 @@ public enum WorkbenchTool
     Pierce,
     Symmetric,
     Fix,
-    Curvature
+    Curvature,
+    Paste
 }

@@ -58,6 +58,7 @@
 .dxfer-pattern-unlink span { flex-basis: 100%; }
 
 .dxfer-canvas-panel {
+    position: relative;
     grid-row: 1;
     min-width: 0;
     min-height: 0;
@@ -65,6 +66,74 @@
     padding: 0;
     background: var(--dx-chrome, #0a0d12);
 }
+
+.dxfer-paste-widget {
+    position: absolute;
+    z-index: 9;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 10px 6px 6px;
+    background: var(--dx-chrome, #10151e);
+    border: 1px solid var(--dx-border, #415262);
+    border-radius: 6px;
+    box-shadow: 0 3px 12px #0005;
+    color: var(--dx-text, #e0ebf5);
+}
+
+.dxfer-anchor-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 24px);
+    background: linear-gradient(var(--dx-border, #465360), var(--dx-border, #465360)) center / 1px 48px no-repeat,
+                linear-gradient(var(--dx-border, #465360), var(--dx-border, #465360)) center / 48px 1px no-repeat;
+}
+
+.dxfer-anchor-grid button {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border: none;
+    border-radius: 3px;
+    padding: 0;
+    color: inherit;
+    background: transparent;
+    cursor: pointer;
+}
+
+.dxfer-anchor-grid button::before {
+    content: "";
+    box-sizing: border-box;
+    border: 1px solid currentColor;
+    width: 8px;
+    height: 8px;
+    background: var(--dx-chrome, #10151e);
+}
+
+.dxfer-anchor-grid button[aria-pressed="true"]::before {
+    background: var(--dx-accent, #66d9ff);
+    border: 0;
+    width: 12px;
+    height: 12px;
+}
+
+.dxfer-anchor-grid button:is(:hover, :focus-visible) {
+    outline: 1px solid var(--dx-accent, #66d9ff);
+    outline-offset: -1px;
+}
+
+.dxfer-anchor-actions {
+    display: grid;
+    grid-template-columns: repeat(2, 32px);
+    gap: 4px;
+    text-align: center;
+    font-size: 0.8rem;
+}
+
+.dxfer-anchor-actions strong { grid-column: 1 / -1; }
 
 .dxfer-workbench,
 .dxfer-workbench ::deep * {

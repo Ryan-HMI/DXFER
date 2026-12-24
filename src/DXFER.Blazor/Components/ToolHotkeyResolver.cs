@@ -110,6 +110,8 @@ public static class ToolHotkeyResolver
         WorkbenchCommandId.Chamfer,
         WorkbenchCommandId.Dimension,
         WorkbenchCommandId.Translate,
+        WorkbenchCommandId.Copy,
+        WorkbenchCommandId.Paste,
         WorkbenchCommandId.Rotate,
         WorkbenchCommandId.Rotate90Clockwise,
         WorkbenchCommandId.Rotate90CounterClockwise,
@@ -140,6 +142,8 @@ public static class ToolHotkeyResolver
     {
         new ToolHotkeyBinding(WorkbenchCommandId.Undo, "Ctrl+Z"),
         new ToolHotkeyBinding(WorkbenchCommandId.Redo, "Ctrl+Shift+Z"),
+        new ToolHotkeyBinding(WorkbenchCommandId.Copy, "Ctrl+C"),
+        new ToolHotkeyBinding(WorkbenchCommandId.Paste, "Ctrl+V"),
         new ToolHotkeyBinding(WorkbenchCommandId.Measure, "Q"),
         new ToolHotkeyBinding(WorkbenchCommandId.Line, "Shift+A"),
         new ToolHotkeyBinding(WorkbenchCommandId.MidpointLine, "M"),

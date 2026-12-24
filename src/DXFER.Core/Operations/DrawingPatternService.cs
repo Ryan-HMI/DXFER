@@ -20,6 +20,12 @@ public static class DrawingPatternService
     public static bool IsGeneratedMember(DrawingDocument document, string entityId) =>
         document.Metadata.Patterns.Any(p => p.Members.Any(m => m.EntityId == entityId));
 
+    internal static string MemberId(string patternId, string sourceId, int row, int column)
+    {
+        var identity = JsonSerializer.Serialize(new object[] { patternId, sourceId, row, column });
+        return "pattern-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))[..24].ToLowerInvariant();
+    }
+
     /// <summary>Linear pattern axes before signed pitch; radial patterns do not use direction references.</summary>
     public static bool TryGetDirections(DrawingDocument document, PatternDefinition definition,
         out Point2 u, out Point2 v, out string reason)
@@ -412,8 +418,7 @@ public static class DrawingPatternService
                     : Transform2.Translation(shift.X, shift.Y);
                 foreach (var sourceId in definition.SourceEntityIds)
                 {
-                    var identity = JsonSerializer.Serialize(new object[] { definition.Id, sourceId, row, column });
-                    var id = "pattern-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))[..24].ToLowerInvariant();
+                    var id = MemberId(definition.Id, sourceId, row, column);
                     var source = sourceMap[sourceId];
                     var transformed = source.Transform(transform);
                     if (SameEntity(source, transformed)

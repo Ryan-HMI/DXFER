@@ -2,6 +2,7 @@ import { createCleanupReview } from "./canvas/cleanupReview.js?v=20261222-repair
 import { sampleControlSpline } from "./canvas/splineGeometry.js";
 import { createPatternCardLayout } from "./canvas/patternFloatingCard.js?v=20261022-floating-pattern-card";
 import { lineSlotDraft, lineSlotSourceIsCurrent, lineSlotPreview } from "./canvas/lineSlot.js";
+import { aimPaste, createPastePlacement, pasteAnchor, pasteView } from "./canvas/pastePlacement.js";
 import { measurePerimeterDistance } from "./perimeterDistance.js";
 import { patternViewportGuides, patternViewportAnchors, patternSourceScreenBounds, bindPatternCenterHandle, createRadialCenterPreview } from "./canvas/patternViewport.js?v=20261022-pattern-center-snap";
 import { getSnapCue } from "./canvas/snapCue.js?v=20261021-tangent-arc-quadrants";
@@ -427,7 +428,12 @@ export function createDrawingCanvas(canvas, dotnetRef, dimensionOverlay = null, 
       draw(state);
     },
 
-    setActiveTool(toolName) {
+    setPasteAnchor(index) {
+      positionPastePreview(state, index);
+      draw(state);
+    },
+
+    setActiveTool(toolName, pasteDocument = null, ticket = 0) {
       if (state.solverEngine === "PlaneGCS") cancelGeometryDrag(state);
       clearTransientDimensionInputs(state);
       const previousTool = normalizeToolName(state.activeTool);
@@ -442,6 +448,14 @@ export function createDrawingCanvas(canvas, dotnetRef, dimensionOverlay = null, 
 
       state.activeTool = nextTool;
       state.toolDraft = draft;
+      state.paste = nextTool === "paste" && pasteDocument
+        ? createPastePlacement(pasteDocument, getDocumentBounds(pasteDocument), ticket) : null;
+      if (state.paste) {
+        state.clickCandidate = null;
+        state.selectionBox = null;
+        setHoveredTarget(state, null);
+        positionPastePreview(state, 4);
+      }
       if (nextTool === 'slot') {
         if (state.selectedKeys.size) beginLineSlot(state, [...state.selectedKeys]);
         else slotFeedback(state, 'Select an existing straight line for the slot centerline.');
@@ -878,6 +892,7 @@ function draw(state) {
   drawPatternViewportControls(state, size);
   drawGrainDirection(state, size);
   drawSnapCue(state);
+  drawPastePreview(state);
 
   if (state.cornerPreview?.handle) {
     const point = worldToScreen(state, state.cornerPreview.handle);
@@ -5076,6 +5091,90 @@ function buildEllipsePath(state, entity) {
   return true;
 }
 
+function pasteAim(state, screenPoint) {
+  const paste = state.paste;
+  if (!paste || paste.pending) return;
+  const scene = paste.picking
+    ? { ...state, document: paste.document, view: pasteView(state.view, paste.delta) }
+    : state;
+  // Dimension text and constraint glyphs aren't geometry. Locked geometry is
+  // a valid destination because snapping here never adds a constraint to it.
+  const { nearestPointHit: point, nearestEdgeHit: edge } =
+    getNearestEntityHits(scene, screenPoint, null, false, true);
+  const origin = { x: 0, y: 0 };
+  let snapped = null;
+  if (point && point.distance <= SNAP_POINT_TOLERANCE)
+    snapped = getTargetWorldSnapPoint(point.target);
+  else if (!paste.picking && distanceBetweenScreenPoints(worldToScreen(scene, origin), screenPoint) <= SNAP_POINT_TOLERANCE)
+    snapped = origin;
+  else if (edge && edge.distance <= HIT_TEST_TOLERANCE)
+    snapped = getTargetWorldSnapPoint(edge.target);
+  aimPaste(paste, snapped ?? screenToWorld(scene, screenPoint), !!snapped);
+}
+
+function positionPastePreview(state, index) {
+  const paste = state.paste;
+  if (!paste || paste.pending || !Number.isInteger(index) || index < 0 || index > 9) return;
+  const viewport = getClearCanvasViewport(state);
+  const center = { x: viewport.x + viewport.width / 2, y: viewport.y + viewport.height / 2 };
+  paste.pointerId = null;
+  paste.picking = false;
+  paste.anchor = pasteAnchor(paste.bounds, index === 9 ? 4 : index);
+  if (index === 9) {
+    // Moving to the widget often leaves the ghost under the widget. Pick on
+    // the original if visible, or center it when pasting into a different view.
+    const p = worldToScreen(state, paste.anchor);
+    const visible = Math.abs(p.x - center.x) < viewport.width / 2 && Math.abs(p.y - center.y) < viewport.height / 2;
+    aimPaste(paste, visible ? paste.anchor : screenToWorld(state, center), false);
+    paste.picking = true;
+  } else if (state.pointerScreenPoint) {
+    pasteAim(state, state.pointerScreenPoint);
+  } else {
+    aimPaste(paste, screenToWorld(state, center), false);
+  }
+}
+
+function finishPasteClick(state, screenPoint) {
+  const paste = state.paste;
+  paste.pointerId = null;
+  const { width, height } = getCanvasCssSize(state);
+  if (paste.pending || screenPoint.x < 0 || screenPoint.y < 0 || screenPoint.x >= width || screenPoint.y >= height) return;
+  pasteAim(state, screenPoint);
+  if (paste.picking) {
+    paste.picking = false;
+    paste.snapped = false;
+    invokeDotNet(state, "OnSketchToolFeedback", "Anchor set. Place the copy.");
+  } else {
+    paste.pending = true;
+    const result = invokeDotNet(state, "OnPasteRequested", paste.ticket, paste.delta.x, paste.delta.y);
+    Promise.resolve(result).then(accepted => {
+      if (!accepted && state.paste === paste) paste.pending = false;
+    }, () => { paste.pending = false; });
+  }
+  draw(state);
+}
+
+function drawPastePreview(state) {
+  const { paste, context } = state;
+  if (!paste) return;
+  const scene = { ...state, document: paste.document, view: pasteView(state.view, paste.delta) };
+  const style = { strokeStyle: canvasInk(state, "#66d9ff", "#005a75"), lineWidth: 2, lineDash: [6, 3] };
+  for (const entity of getDocumentEntities(paste.document)) drawEntity(scene, entity, style);
+  const { x, y } = worldToScreen(scene, paste.anchor);
+  context.save();
+  context.strokeStyle = paste.snapped ? canvasInk(state, "#6aefab", "#006335") : canvasInk(state, "#ffc56c", "#805000");
+  context.lineWidth = 2;
+  context.beginPath();
+  if (paste.snapped) context.rect(x - 6, y - 6, 12, 12);
+  else context.arc(x, y, 6, 0, Math.PI * 2);
+  context.moveTo(x - 11, y);
+  context.lineTo(x + 11, y);
+  context.moveTo(x, y - 11);
+  context.lineTo(x, y + 11);
+  context.stroke();
+  context.restore();
+}
+
 function handlePointerMove(state, event) {
   if (state.disposed) {
     return;
@@ -5103,6 +5202,12 @@ function handlePointerMove(state, event) {
     state.lastPointerScreen = screenPoint;
     event.preventDefault();
     updateDebugAttributes(state);
+    draw(state);
+    return;
+  }
+
+  if (state.paste) {
+    pasteAim(state, screenPoint);
     draw(state);
     return;
   }
@@ -5342,6 +5447,13 @@ function handlePointerDown(state, event) {
     return;
   }
 
+  if (state.paste) {
+    if (isPrimaryPointerButton(event) && !state.paste.pending) state.paste.pointerId = event.pointerId;
+    else releasePointer(state.canvas, event.pointerId);
+    event.preventDefault();
+    return;
+  }
+
   if (isSecondaryPointerButton(event) && isDimensionTool(state)) {
     if (releaseDimensionDraftSelection(state)) {
       setHoveredTarget(state, findNearestTarget(state, screenPoint));
@@ -5426,12 +5538,20 @@ function handlePointerUp(state, event) {
     state.lastPointerScreen = null;
     releasePointer(state.canvas, event.pointerId);
     event.preventDefault();
+    if (state.paste) return;
 
     const nearestTarget = findNearestTarget(state, screenPoint);
     if (setHoveredTarget(state, nearestTarget)) {
       draw(state);
     }
 
+    return;
+  }
+
+  if (state.paste) {
+    releasePointer(state.canvas, event.pointerId);
+    if (state.paste.pointerId === event.pointerId) finishPasteClick(state, screenPoint);
+    event.preventDefault();
     return;
   }
 
@@ -6646,6 +6766,7 @@ function commitSketchToolPoints(state, tool, points) {
 }
 
 function handlePointerCancel(state, event) {
+  if (state.paste) state.paste.pointerId = null;
   if (state.cornerDrag) {
     invokeDotNet(state, "OnCornerSizeChanged", state.cornerDrag.value);
     state.cornerDrag = null;
@@ -6721,6 +6842,7 @@ function handleKeyDown(state, event) {
 }
 
 function cancelActiveTool(state) {
+  state.paste = null;
   cancelGeometryDrag(state);
   state.dimensionDrag = null;
   state.dimensionAnchorOverrides.clear();
@@ -6785,14 +6907,14 @@ function handleWheel(state, event) {
   state.view.offsetX = screenPoint.x - worldPoint.x * state.view.scale;
   state.view.offsetY = screenPoint.y + worldPoint.y * state.view.scale;
 
-  const nearestTarget = findNearestTarget(state, screenPoint);
-  setHoveredTarget(state, nearestTarget);
+  if (state.paste) pasteAim(state, screenPoint);
+  else setHoveredTarget(state, findNearestTarget(state, screenPoint));
   updateDebugAttributes(state);
   draw(state);
 }
 
 function handleDoubleClick(state, event) {
-  if (state.disposed || state.panning || state.selectionBox) {
+  if (state.disposed || state.panning || state.selectionBox || state.paste) {
     return;
   }
 
@@ -9167,7 +9289,7 @@ function createOriginTarget() {
 
 function canPickOrigin(state) {
   const tool = normalizeToolName(state.activeTool);
-  return tool === "select" || Boolean(getSketchCreationTool(state)) || isDimensionTool(state)
+  return tool === "select" || tool === "paste" || Boolean(getSketchCreationTool(state)) || isDimensionTool(state)
     || ["coincident", "horizontal", "vertical", "midpoint", "concentric", "symmetric"].includes(tool);
 }
 

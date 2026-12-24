@@ -6,6 +6,18 @@ namespace DXFER.Core.Tests.Hotkeys;
 public sealed class ToolHotkeyResolverTests
 {
     [Fact]
+    public void OlderCustomBindingsGainClipboardShortcutsWithoutStealingAnAssignedChord()
+    {
+        var service = new ToolHotkeyService();
+        service.Load([new ToolHotkeyBinding(WorkbenchCommandId.Line, "Ctrl+C")]);
+        service.GetKey(WorkbenchCommandId.Line).Should().Be("Ctrl+C");
+        service.GetKey(WorkbenchCommandId.Copy).Should().BeNullOrEmpty();
+        service.GetKey(WorkbenchCommandId.Paste).Should().Be("Ctrl+V");
+        service.ResetToDefaults();
+        service.GetKey(WorkbenchCommandId.Copy).Should().Be("Ctrl+C");
+    }
+
+    [Fact]
     public void ExposesImplementedWorkbenchToolsForHotkeyEditing()
     {
         ToolHotkeyResolver.ToolCommandIds.Should().ContainInOrder(

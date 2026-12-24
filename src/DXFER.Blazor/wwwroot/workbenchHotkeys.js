@@ -22,7 +22,12 @@ export function createToolHotkeyListener(dotNetReference) {
             return;
         }
 
-        const preemptBrowserShortcut = isBrowserUndoRedoShortcut(event);
+        const clipboardShortcut = event.ctrlKey && !event.altKey && !event.shiftKey
+            && !event.metaKey && ["c", "v"].includes(key.toLowerCase());
+        if (clipboardShortcut && (event.repeat || window.getSelection()?.toString()
+            || document.querySelector('dialog[open], [aria-modal="true"]'))) return;
+        const preemptBrowserShortcut = isBrowserUndoRedoShortcut(event)
+            || (clipboardShortcut && event.target?.matches?.("canvas.drawing-canvas"));
         if (preemptBrowserShortcut) {
             event.preventDefault();
         }

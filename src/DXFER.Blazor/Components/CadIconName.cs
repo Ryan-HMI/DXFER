@@ -89,5 +89,8 @@ public enum CadIconName
     Close,
     Check,
     Wrench,
-    Layers
+    Layers,
+    Copy,
+    Paste,
+    PickAnchor
 }
